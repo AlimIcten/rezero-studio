@@ -1,4 +1,6 @@
 .env
+Caddyfile
+docker-compose.caddy.yml
 data/
 backend/.venv/
 backend/__pycache__/

@@ -43,16 +43,30 @@
 
 ## Kurulum
 
-### 1. Docker Compose (Önerilen — Linux, Windows, macOS ve Sunucularda Birebir Aynı)
+### 1. Tek Komutla Etkileşimli Kurulum Sihirbazı (Önerilen)
+
+Kurulum sihirbazı Docker'ı kontrol eder; yerel bilgisayar, kendi proxy'niz (Nginx / Cloudflare Tunnel / mevcut Caddy) veya dahili otomatik HTTPS (Caddy) seçeneklerinden birini seçmenizi ister ve `.env` dosyasını otomatik oluşturup uygulamayı başlatır:
+
+**Linux / macOS:**
+```bash
+bash install.sh
+```
+
+**Windows (PowerShell):**
+```powershell
+.\install.ps1
+```
+
+### 2. Manuel Docker Compose
 
 ```bash
 cp .env.example .env
 docker compose up -d --build
 ```
 
-Tarayıcıdan `http://localhost:8000` (veya `http://<sunucu-adresi>:8000`) adresini açıp ilk **Admin** hesabını oluşturun. Tüm kalıcı veriler (SQLite veritabanı, yüklenen görseller, otomatik üretilen `.secret_key`) `./data` klasöründe saklanır.
+Tarayıcıdan `http://localhost:8000` adresini açıp ilk **Admin** hesabını oluşturun. Tüm kalıcı veriler (SQLite veritabanı, yüklenen görseller, otomatik üretilen `.secret_key`) `./data` klasöründe saklanır.
 
-### 2. Docker Olmadan Yerel Çalıştırma (Linux / macOS / Windows)
+### 3. Docker Olmadan Yerel Çalıştırma (Linux / macOS / Windows)
 
 ```bash
 # 1. Frontend derle
@@ -77,6 +91,7 @@ python3 -m venv .venv
 |---|---|---|
 | `APP_SECRET_KEY` | *(otomatik üretilir)* | API anahtarlarını ve oturum token'larını şifreleyen ana anahtar; boş bırakılırsa `data/.secret_key` dosyasına otomatik oluşturulur. |
 | `COOKIE_SECURE` | `false` | Uygulama HTTPS (Nginx / Caddy / Cloudflare) arkasında çalışıyorsa `true` yapın. |
+| `BIND_HOST` | `127.0.0.1` | Docker Compose dinleme arayüzü (`127.0.0.1` yerel/proxy arkası, `0.0.0.0` yerel ağ erişimi). |
 | `PORT` | `8000` | Docker Compose dış erişim portu. |
 | `DATA_DIR` | `./data` | SQLite veritabanı, yüklenen görseller ve `.secret_key` dizini. |
 | `DATABASE_URL` | `sqlite:///.../studio.db` | Özel SQLAlchemy veritabanı bağlantı adresi. |
