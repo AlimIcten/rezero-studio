@@ -50,7 +50,7 @@ export function AuthPage() {
             ? 'İlk kurulum: Yönetici (Admin) hesabını oluşturun.'
             : mode === 'invite'
               ? 'Davet kodu ile ekip hesabınızı oluşturun.'
-              : 'Çeviri ve editörlük paneline giriş yapın.'}
+              : 'Çeviri stüdyosuna giriş yapın.'}
         </p>
 
         {!needsSetup && (
@@ -99,6 +99,7 @@ export function AuthPage() {
               required
               minLength={3}
               autoComplete="username"
+              placeholder="Kullanıcı adınızı girin"
             />
           </div>
 
@@ -112,7 +113,7 @@ export function AuthPage() {
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 required
-                placeholder="Örn: Bertiel"
+                placeholder="Görünen adınızı girin"
               />
             </div>
           )}
@@ -129,6 +130,7 @@ export function AuthPage() {
               required
               minLength={8}
               autoComplete={needsSetup || mode === 'invite' ? 'new-password' : 'current-password'}
+              placeholder="Şifrenizi girin"
             />
           </div>
 

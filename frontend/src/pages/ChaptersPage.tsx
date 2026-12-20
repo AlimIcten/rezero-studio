@@ -49,7 +49,7 @@ export function ChaptersPage({ onOpenEditor, onNewTranslation }: ChaptersPagePro
         <div>
           <h1 className="text-xl font-semibold">Bölümler</h1>
           <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-            Çevrilen ve editör incelemesindeki bölümler
+            Çevrilen ve incelemedeki bölümler
           </p>
         </div>
         <button onClick={onNewTranslation} className="studio-btn studio-btn-primary">

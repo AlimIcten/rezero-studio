@@ -103,15 +103,15 @@ export function GlossaryPage() {
       <form onSubmit={handleAdd} className="studio-card p-4 grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end">
         <div>
           <label className="block text-xs mb-1" style={{ color: 'var(--text-sub)' }}>Japonca Terim</label>
-          <input className="studio-input" value={newJp} onChange={(e) => setNewJp(e.target.value)} placeholder="魔獣" />
+          <input className="studio-input" value={newJp} onChange={(e) => setNewJp(e.target.value)} placeholder="Japonca terim" />
         </div>
         <div>
           <label className="block text-xs mb-1" style={{ color: 'var(--text-sub)' }}>Türkçe Karşılık</label>
-          <input className="studio-input" value={newTr} onChange={(e) => setNewTr(e.target.value)} placeholder="İblis Canavarı" />
+          <input className="studio-input" value={newTr} onChange={(e) => setNewTr(e.target.value)} placeholder="Türkçe karşılık" />
         </div>
         <div>
           <label className="block text-xs mb-1" style={{ color: 'var(--text-sub)' }}>Kategori</label>
-          <input className="studio-input" value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder="characters / magic / places" />
+          <input className="studio-input" value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder="Kategori (örn: characters, places)" />
         </div>
         <button type="submit" className="studio-btn studio-btn-primary">
           <Plus size={15} /> Terim Ekle

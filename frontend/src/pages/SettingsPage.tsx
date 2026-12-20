@@ -103,7 +103,7 @@ export function SettingsPage() {
       <div>
         <h1 className="text-xl font-semibold">Ayarlar & Ekip</h1>
         <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-          Mat renk teması, Gemini API anahtarları{isAdmin ? ', ekip davetleri ve WordPress bağlantısı' : ''}
+          Tema, Gemini API anahtarları{isAdmin ? ', ekip davetleri ve WordPress bağlantısı' : ''}
         </p>
       </div>
 
@@ -115,7 +115,7 @@ export function SettingsPage() {
 
       {/* Matte Theme Selector */}
       <section className="studio-card p-5 space-y-3">
-        <h2 className="text-sm font-semibold">Görünüm (Mat Karakter Temaları)</h2>
+        <h2 className="text-sm font-semibold">Görünüm</h2>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {(Object.keys(THEMES) as ThemeId[]).map((tid) => {
             const t = THEMES[tid]
@@ -174,7 +174,7 @@ export function SettingsPage() {
           </div>
           <div>
             <label className="block text-xs mb-1" style={{ color: 'var(--text-sub)' }}>Etiket</label>
-            <input className="studio-input" value={newKeyLabel} onChange={(e) => setNewKeyLabel(e.target.value)} placeholder="Örn: Anahtar #1" />
+            <input className="studio-input" value={newKeyLabel} onChange={(e) => setNewKeyLabel(e.target.value)} placeholder="Anahtar adı (örn: Kişisel)" />
           </div>
           <div>
             <label className="block text-xs mb-1" style={{ color: 'var(--text-sub)' }}>Gemini API Anahtarı</label>
@@ -225,7 +225,7 @@ export function SettingsPage() {
       {/* Translation & Performance Sliders */}
       <section className="studio-card p-5 space-y-4">
           <div>
-            <h2 className="text-sm font-semibold">Çeviri & Performans Ayarları (Hız / Kota Dengesi)</h2>
+            <h2 className="text-sm font-semibold">Çeviri ve Performans Ayarları</h2>
             <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
               Grup boyutunu büyütmek hızı artırır ve günlük API istek kotasını uzatır; özetleme veya atlama görürseniz küçültün.
             </p>
@@ -338,9 +338,9 @@ export function SettingsPage() {
           <section className="studio-card p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-sm font-semibold">Gemini Model Sırası (Admin)</h2>
+                <h2 className="text-sm font-semibold">Gemini Model Sırası</h2>
                 <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                  API üzerinden Free Tier'da açık en yeni ve en akıllı ilk 8 modeli otomatik keşfedip sıralayabilirsiniz.
+                  Ücretsiz katmanda kullanılabilir en güncel modelleri otomatik tarayıp sıralayabilirsiniz.
                 </p>
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -363,7 +363,7 @@ export function SettingsPage() {
                   }}
                   className="studio-btn studio-btn-primary text-xs py-1"
                 >
-                  <Sparkles size={13} /> {discoverBusy ? 'Taranıyor...' : 'Güncel Free-Tier Modelleri Bul (İlk 8)'}
+                  <Sparkles size={13} /> {discoverBusy ? 'Taranıyor...' : 'Güncel Modelleri Tara'}
                 </button>
                 <button
                   onClick={async () => {
@@ -382,7 +382,7 @@ export function SettingsPage() {
                 className="studio-input max-w-xs"
                 value={newModel}
                 onChange={(e) => setNewModel(e.target.value)}
-                placeholder="gemini-2.5-flash"
+                placeholder="Model adı girin"
               />
               <button
                 onClick={async () => {
@@ -512,7 +512,7 @@ export function SettingsPage() {
           {/* WordPress Connection */}
           <section className="studio-card p-5 space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold">WordPress Taslak Bağlantısı (Opsiyonel)</h2>
+              <h2 className="text-sm font-semibold">WordPress Bağlantısı</h2>
               <span className="text-xs" style={{ color: wpConfigured ? 'var(--success)' : 'var(--text-muted)' }}>
                 {wpConfigured ? 'Yapılandırıldı' : 'Bağlı değil'}
               </span>
@@ -522,8 +522,8 @@ export function SettingsPage() {
             </p>
             <form onSubmit={handleSaveWp} className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <input className="studio-input" value={wpUrl} onChange={(e) => setWpUrl(e.target.value)} placeholder="https://www.rezeroturkce.com" />
-              <input className="studio-input" value={wpUser} onChange={(e) => setWpUser(e.target.value)} placeholder="WP Kullanıcı Adı" />
-              <input type="password" className="studio-input" value={wpPass} onChange={(e) => setWpPass(e.target.value)} placeholder="WP Application Password" />
+              <input className="studio-input" value={wpUser} onChange={(e) => setWpUser(e.target.value)} placeholder="WordPress kullanıcı adı" />
+              <input type="password" className="studio-input" value={wpPass} onChange={(e) => setWpPass(e.target.value)} placeholder="Uygulama şifresi" />
               <button type="submit" className="studio-btn studio-btn-primary sm:col-span-3 sm:w-fit">
                 WordPress Ayarlarını Kaydet
               </button>
