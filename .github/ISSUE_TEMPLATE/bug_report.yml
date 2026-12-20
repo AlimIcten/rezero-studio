@@ -1,0 +1,23 @@
+name: Hata Bildirimi
+description: Uygulamada karşılaştığınız bir hatayı bildirin
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Hata Açıklaması
+      placeholder: Ne oldu ve ne bekliyordunuz?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Yeniden Üretme Adımları
+      placeholder: 1. ... 2. ...
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Ortam (OS / Tarayıcı / Docker)
+      placeholder: Windows 11, Chrome, Docker Compose
