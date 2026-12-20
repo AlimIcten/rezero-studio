@@ -227,6 +227,33 @@ def list_chapters(
     return [_serialize_chapter(ch, db) for ch in rows]
 
 
+@router.get("/api/chapters/check-duplicate")
+def check_duplicate_chapter(
+    arc_number: Optional[int] = Query(default=None),
+    chapter_key: Optional[str] = Query(default=None),
+    source_url: Optional[str] = Query(default=None),
+    _user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    clean_key = (chapter_key or "").strip().lower()
+    clean_url = (source_url or "").strip().rstrip("/").lower()
+    if not clean_key and not clean_url:
+        return []
+
+    rows = db.query(Chapter).order_by(Chapter.updated_at.desc(), Chapter.id.desc()).all()
+    matches: list[Chapter] = []
+    for ch in rows:
+        url_match = bool(clean_url and ch.source_url and ch.source_url.strip().rstrip("/").lower() == clean_url)
+        key_match = bool(
+            clean_key
+            and (ch.chapter_key or "").strip().lower() == clean_key
+            and (arc_number is None or ch.arc_number == arc_number)
+        )
+        if url_match or key_match:
+            matches.append(ch)
+    return [_serialize_chapter(ch, db) for ch in matches]
+
+
 @router.post("/api/chapters", dependencies=[Depends(verify_csrf)])
 def create_chapter(
     payload: ChapterCreateRequest,
