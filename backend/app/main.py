@@ -30,7 +30,15 @@ async def lifespan(_app: FastAPI):
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="Re:Zero Studio", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="Re:Zero Studio", version="1.0.0", lifespan=lifespan)
+
+    @app.middleware("http")
+    async def add_security_headers(request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        return response
 
     @app.get("/api/health")
     def health() -> dict:

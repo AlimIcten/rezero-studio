@@ -28,10 +28,14 @@ def _load_or_create_secret_bytes() -> bytes:
 
     generated = secrets.token_urlsafe(48)
     secret_file.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(str(secret_file), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        fh.write(generated)
-    return generated.encode("utf-8")
+    try:
+        fd = os.open(str(secret_file), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(generated)
+        return generated.encode("utf-8")
+    except FileExistsError:
+        raw = secret_file.read_text(encoding="utf-8").strip()
+        return (raw or generated).encode("utf-8")
 
 
 def _fernet() -> Fernet:
