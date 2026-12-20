@@ -1,0 +1,13 @@
+services:
+  rezero-studio:
+    build: .
+    container_name: rezero-studio
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8000}:8000"
+    environment:
+      - DATA_DIR=/app/data
+      - APP_SECRET_KEY=${APP_SECRET_KEY:-}
+      - COOKIE_SECURE=${COOKIE_SECURE:-false}
+    volumes:
+      - ./data:/app/data
