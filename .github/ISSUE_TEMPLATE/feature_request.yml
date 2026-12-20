@@ -1,0 +1,17 @@
+name: Özellik İsteği
+description: Yeni bir özellik veya iyileştirme önerin
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Çözülmek İstenen İhtiyaç
+      placeholder: Hangi editörlük/çeviri iş akışını kolaylaştıracak?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Önerilen Çözüm
+    validations:
+      required: true
