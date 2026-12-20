@@ -222,9 +222,8 @@ export function SettingsPage() {
         </div>
       </section>
 
-      {/* Translation & Performance Sliders (Admin & Editor) */}
-      {(isAdmin || user?.role === 'editor') && (
-        <section className="studio-card p-5 space-y-4">
+      {/* Translation & Performance Sliders */}
+      <section className="studio-card p-5 space-y-4">
           <div>
             <h2 className="text-sm font-semibold">Çeviri & Performans Ayarları (Hız / Kota Dengesi)</h2>
             <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
@@ -331,7 +330,6 @@ export function SettingsPage() {
             )}
           </div>
         </section>
-      )}
 
       {/* Admin-only sections */}
       {isAdmin && (
@@ -458,7 +456,6 @@ export function SettingsPage() {
             <div className="flex flex-wrap gap-2 items-center">
               <select className="studio-input w-auto" value={inviteRole} onChange={(e) => setInviteRole(e.target.value)}>
                 <option value="translator">Çevirmen</option>
-                <option value="editor">Editör</option>
                 <option value="admin">Admin</option>
               </select>
               <button onClick={handleCreateInvite} className="studio-btn studio-btn-primary">
@@ -505,7 +502,6 @@ export function SettingsPage() {
                     }}
                   >
                     <option value="translator">Çevirmen</option>
-                    <option value="editor">Editör</option>
                     <option value="admin">Admin</option>
                   </select>
                 </div>

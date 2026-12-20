@@ -18,7 +18,7 @@
 - **Sol Dış Marjda Tekil Konuşmacı Önerisi (AI):** Çeviri sonrası karakter hafızalı ve kısa isim kurallı (`Crusch`, `Subaru`, `Beatrice`, `Beyaz Koç`...) AI önerileri üretilir; her konuşma satırı sol dış marjdaki `✓ ✕ ✎` ikonlarıyla **tek tek** onaylanır, değiştirilir veya reddedilir.
 - **Vurgulu & Düzenlenebilir Sözlük:** Çeviride eşleşen sözlük terimleri metinde mat vurguyla görünür; tıklanarak onaylanabilir veya düzenlenip bölüme uygulanabilir.
 - **`rezeroturkce.com` Uyumlu Çıktı:** WordPress Gutenberg blok HTML'i (`wp:paragraph`, `wp:image` + `Görsel Sahibi`, `△▼△▼△▼△`, satır içi `Ç.N.`, bölüm sonu `#` notları) tek tıkla kopyalama, UTF-8 `.html` indirme ve isteğe bağlı WordPress REST API ile doğrudan **Taslak (Draft)** gönderme.
-- **Ekip, Roller & Hibrit API Havuzu:** `Admin`, `Editör` ve `Çevirmen` rolleri, tek kullanımlık davet bağlantıları, ortak ekip havuzu + kişisel Gemini API anahtarları, **Güncel Free-Tier Modelleri Otomatik Bul (İlk 8)** aracı, hız/kota performans çubukları ve 4 mat karakter teması (`Emilia`, `Rem`, `Beatrice`, `Subaru`).
+- **Ekip, Roller & Hibrit API Havuzu:** `Admin` ve `Çevirmen` rolleri, tek kullanımlık davet bağlantıları, ortak ekip havuzu + kişisel Gemini API anahtarları, **Güncel Free-Tier Modelleri Otomatik Bul (İlk 8)** aracı, hız/kota performans çubukları ve 4 mat karakter teması (`Emilia`, `Rem`, `Beatrice`, `Subaru`).
 
 ---
 

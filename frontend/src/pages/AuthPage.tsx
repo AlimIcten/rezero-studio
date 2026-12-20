@@ -105,7 +105,7 @@ export function AuthPage() {
           {(needsSetup || mode === 'invite') && (
             <div>
               <label className="block text-xs mb-1" style={{ color: 'var(--text-sub)' }}>
-                Görünen İsim (Çevirmen/Editör Adı)
+                Görünen İsim (Çevirmen Adı)
               </label>
               <input
                 className="studio-input"

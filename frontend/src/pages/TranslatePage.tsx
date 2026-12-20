@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { Download, Play, RefreshCw, Search, Square } from 'lucide-react'
+import { CopyPlus, Download, ExternalLink, Play, RefreshCw, Search, Square } from 'lucide-react'
 import { api, ChapterSummary } from '../api/client'
+
+const STATUS_LABELS: Record<string, string> = {
+  draft: 'Taslak',
+  translating: 'Çevriliyor',
+  translated: 'Çevrildi',
+  in_review: 'İncelemede',
+  ready: 'Yayına Hazır',
+  published: 'Yayınlandı',
+}
 
 interface TranslatePageProps {
   onOpenEditor: (chapterId: number) => void
@@ -41,6 +50,7 @@ export function TranslatePage({ onOpenEditor }: TranslatePageProps) {
   const [running, setRunning] = useState(false)
   const [busyFetch, setBusyFetch] = useState(false)
   const [error, setError] = useState('')
+  const [duplicateMatches, setDuplicateMatches] = useState<ChapterSummary[]>([])
   const sseRef = useRef<EventSource | null>(null)
   const pollRef = useRef<number | null>(null)
 
@@ -151,38 +161,56 @@ export function TranslatePage({ onOpenEditor }: TranslatePageProps) {
     }
   }
 
-  const handleFetchAndTranslate = async (overrideKey?: string) => {
+  useEffect(() => {
+    setDuplicateMatches([])
+  }, [selectedArc, chapterKey, syosetuUrl, sourceMode])
+
+  const handleFetchAndTranslate = async (overrideKey?: string, forceCopy = false) => {
     setError('')
+    const targetKey = (overrideKey ?? chapterKey).trim()
+    if (sourceMode === 'arc' && !targetKey) {
+      setError('Lütfen bir bölüm numarası seçin veya yazın (örn: 20).')
+      return
+    }
+    if (sourceMode === 'manual' && !rawJp.trim()) {
+      setError('Lütfen Japonca metin girin.')
+      return
+    }
+    if (sourceMode === 'url' && !syosetuUrl.trim()) {
+      setError('Lütfen Syosetu bölüm bağlantısı girin.')
+      return
+    }
+
     setBusyFetch(true)
     try {
+      if (!forceCopy) {
+        const matches = await api.checkDuplicateChapter({
+          arc_number: selectedArc,
+          chapter_key: sourceMode === 'manual' ? targetKey || '1' : targetKey || undefined,
+          source_url: sourceMode === 'url' ? syosetuUrl.trim() : undefined,
+        })
+        if (matches.length > 0) {
+          setDuplicateMatches(matches)
+          return
+        }
+      }
+      setDuplicateMatches([])
+
       let ch: ChapterSummary
       if (sourceMode === 'arc') {
-        const targetKey = (overrideKey ?? chapterKey).trim()
-        if (!targetKey) {
-          setError('Lütfen bir bölüm numarası seçin veya yazın (örn: 20).')
-          return
-        }
         ch = await api.fetchByArc({ arc_number: selectedArc, chapter_key: targetKey })
       } else if (sourceMode === 'manual') {
-        if (!rawJp.trim()) {
-          setError('Lütfen Japonca metin girin.')
-          return
-        }
         ch = await api.createChapter({
           arc_number: selectedArc,
-          chapter_key: chapterKey.trim() || '1',
+          chapter_key: targetKey || '1',
           source_title_jp: titleJp.trim(),
           raw_jp_text: rawJp,
         })
       } else {
-        if (!syosetuUrl.trim()) {
-          setError('Lütfen Syosetu bölüm bağlantısı girin.')
-          return
-        }
         ch = await api.fetchSyosetu({
           url: syosetuUrl.trim(),
           arc_number: selectedArc,
-          chapter_key: chapterKey.trim() || undefined,
+          chapter_key: targetKey || undefined,
         })
       }
       await startTranslationFlow(ch)
@@ -391,6 +419,64 @@ export function TranslatePage({ onOpenEditor }: TranslatePageProps) {
         {error && (
           <div className="p-3 rounded-lg text-xs" style={{ backgroundColor: 'var(--danger-bg)', color: 'var(--danger-on)' }}>
             {error}
+          </div>
+        )}
+
+        {duplicateMatches.length > 0 && (
+          <div
+            className="p-4 rounded-lg border space-y-3 text-xs"
+            style={{ backgroundColor: 'var(--surface-alt)', borderColor: 'var(--accent)' }}
+          >
+            <div>
+              <div className="font-semibold" style={{ color: 'var(--text)' }}>
+                Bu bölüm zaten mevcut ({duplicateMatches.length} kayıt)
+              </div>
+              <p className="mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                Mevcut bölümü açıp kaldığınız yerden devam edebilir veya farklı bir modelle karşılaştırmak için yeni kopya oluşturabilirsiniz.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              {duplicateMatches.map((m) => (
+                <div
+                  key={m.id}
+                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg"
+                  style={{ backgroundColor: 'var(--bg)' }}
+                >
+                  <div className="min-w-0">
+                    <div className="font-medium truncate">
+                      #{m.id} — {m.title_tr || m.source_title_jp || `Kısım ${m.arc_number ?? '?'}, Bölüm ${m.chapter_key}`}
+                    </div>
+                    <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                      İlerleme: {m.translation_progress}/{m.total_paragraphs} paragraf • Durum: {STATUS_LABELS[m.status] || m.status}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onOpenEditor(m.id)}
+                    className="studio-btn studio-btn-soft text-xs py-1"
+                  >
+                    <ExternalLink size={13} /> Mevcut Bölümü Aç
+                  </button>
+                </div>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={running || busyFetch}
+                onClick={() => handleFetchAndTranslate(undefined, true)}
+                className="studio-btn studio-btn-primary text-xs"
+              >
+                <CopyPlus size={14} /> Yeni Kopya Oluştur ve Çevir
+              </button>
+              <button
+                type="button"
+                onClick={() => setDuplicateMatches([])}
+                className="studio-btn studio-btn-ghost text-xs"
+              >
+                Vazgeç
+              </button>
+            </div>
           </div>
         )}
 

@@ -2,7 +2,7 @@ export interface User {
   id: number
   username: string
   display_name: string
-  role: 'admin' | 'editor' | 'translator'
+  role: 'admin' | 'translator'
   is_active: boolean
   preferred_theme: 'emilia' | 'rem' | 'beatrice' | 'subaru'
   use_personal_keys_first: boolean
@@ -228,6 +228,13 @@ export const api = {
 
   // Chapters & Translation
   listChapters: (status = 'all') => request<ChapterSummary[]>(`/api/chapters?status=${encodeURIComponent(status)}`),
+  checkDuplicateChapter: (params: { arc_number?: number | null; chapter_key?: string; source_url?: string }) => {
+    const qs = new URLSearchParams()
+    if (params.arc_number !== undefined && params.arc_number !== null) qs.set('arc_number', String(params.arc_number))
+    if (params.chapter_key) qs.set('chapter_key', params.chapter_key)
+    if (params.source_url) qs.set('source_url', params.source_url)
+    return request<ChapterSummary[]>(`/api/chapters/check-duplicate?${qs.toString()}`)
+  },
   getChapter: (id: number) => request<ChapterSummary>(`/api/chapters/${id}`),
   createChapter: (body: {
     arc_number: number | null

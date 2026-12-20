@@ -131,6 +131,9 @@ def test_chapter_status_permissions(studio_client):
     )
     ch_id = created.json()["id"]
 
+    # Legacy 'editor' role is no longer accepted
+    assert studio_client.post("/api/users/invites", json={"role": "editor"}).status_code == 422
+
     # Create translator user
     inv = studio_client.post("/api/users/invites", json={"role": "translator"}).json()["token"]
     studio_client.post("/api/auth/logout")
@@ -140,8 +143,41 @@ def test_chapter_status_permissions(studio_client):
     )
     assert reg.status_code == 200
 
-    # Translator cannot mark ready or delete chapter
-    assert studio_client.patch(f"/api/chapters/{ch_id}", json={"status": "ready"}).status_code == 403
-    assert studio_client.delete(f"/api/chapters/{ch_id}").status_code == 403
-    # Translator CAN mark in_review
+    # Translator CAN mark ready/published/in_review and update translation settings,
+    # but CANNOT delete chapter or manage users
+    assert studio_client.patch(f"/api/chapters/{ch_id}", json={"status": "ready"}).status_code == 200
     assert studio_client.patch(f"/api/chapters/{ch_id}", json={"status": "in_review"}).status_code == 200
+    assert studio_client.put(
+        "/api/settings/translation",
+        json={"batch_chars": 6000, "batch_size": 25, "speaker_window_size": 45, "thinking_mode": "low"},
+    ).status_code == 200
+    assert studio_client.delete(f"/api/chapters/{ch_id}").status_code == 403
+    assert studio_client.get("/api/users").status_code == 403
+
+
+def test_check_duplicate_chapter_matches_arc_key_and_url(studio_client):
+    _setup_admin_and_key(studio_client)
+    c1 = studio_client.post(
+        "/api/chapters",
+        json={
+            "arc_number": 10,
+            "chapter_key": "20",
+            "source_url": "https://ncode.syosetu.com/n2267be/810/",
+            "raw_jp_text": "スバル。",
+        },
+    ).json()
+
+    # Exact arc + key match
+    m1 = studio_client.get("/api/chapters/check-duplicate?arc_number=10&chapter_key=20")
+    assert m1.status_code == 200
+    assert [x["id"] for x in m1.json()] == [c1["id"]]
+
+    # URL match ignoring trailing slash
+    m2 = studio_client.get("/api/chapters/check-duplicate?source_url=https://ncode.syosetu.com/n2267be/810")
+    assert m2.status_code == 200
+    assert [x["id"] for x in m2.json()] == [c1["id"]]
+
+    # Different arc does not match
+    m3 = studio_client.get("/api/chapters/check-duplicate?arc_number=9&chapter_key=20")
+    assert m3.status_code == 200
+    assert m3.json() == []
