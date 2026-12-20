@@ -520,7 +520,7 @@ async def upload_chapter_image(
             detail="Yalnızca PNG, JPG ve WEBP görseller yüklenebilir.",
         )
 
-    data = await file.read()
+    data = await file.read(MAX_IMAGE_BYTES + 1)
     if len(data) == 0 or len(data) > MAX_IMAGE_BYTES:
         raise HTTPException(status_code=400, detail="Görsel boyutu 1 B – 10 MB arasında olmalıdır.")
     if not _has_valid_image_magic(data, mime):

@@ -487,3 +487,11 @@ def test_translation_settings_slider_persistence_and_thinking_fallback(studio_cl
     out = gemini.call_gemini("hi", ["AIzaSyTestKey12345"], ["gemini-legacy"], thinking_mode="low")
     assert out == "fallback ok"
     assert attempts == [True, False]
+
+
+def test_http_security_headers_present(studio_client):
+    resp = studio_client.get("/api/health")
+    assert resp.status_code == 200
+    assert resp.headers.get("x-content-type-options") == "nosniff"
+    assert resp.headers.get("x-frame-options") == "DENY"
+    assert resp.headers.get("referrer-policy") == "no-referrer"
