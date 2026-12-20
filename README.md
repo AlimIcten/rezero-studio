@@ -22,6 +22,24 @@
 
 ---
 
+## Ekran Görüntüleri
+
+### Okuma Sayfası Editörü (Konuşmacı Onayı, Sözlük Vurgusu & Çevirmen Notları)
+![Okuma Sayfası Editörü](docs/screenshots/editor.png)
+
+### Yeni Bölüm Çevir (Otomatik Syosetu Kısım & Bölüm Seçici)
+![Yeni Bölüm Çevir](docs/screenshots/translate.png)
+
+### WordPress Gutenberg Çıktısı (`rezeroturkce.com` Formatı)
+![WordPress Gutenberg Çıktısı](docs/screenshots/gutenberg-export.png)
+
+### Sözlük Yönetimi & Ayarlar
+| Sözlük (1.447 Terim) | Ayarlar, Temalar & Performans Çubukları |
+|---|---|
+| ![Sözlük](docs/screenshots/glossary.png) | ![Ayarlar](docs/screenshots/settings.png) |
+
+---
+
 ## Ücretsiz Gemini API (Free Tier) Model ve Performans Tavsiyesi
 
 > [!TIP]
