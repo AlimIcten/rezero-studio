@@ -313,11 +313,13 @@ def test_browser_3_footer_note_grouped_at_end_and_nested_markdown(studio_client)
     assert studio_client.get(f"/api/chapters/{ch_id}/export/images.zip").status_code == 404
 
 
-def test_c6_c7_translator_cannot_downgrade_ready_and_last_admin_protected(studio_client):
+def test_c6_c7_translator_can_manage_chapter_status_and_last_admin_protected(studio_client):
     _setup_admin(studio_client)
     admin_id = studio_client.get("/api/auth/me").json()["id"]
     # Last admin cannot demote themselves
     assert studio_client.patch(f"/api/users/{admin_id}", json={"role": "translator"}).status_code == 400
+    # Legacy 'editor' role is rejected
+    assert studio_client.patch(f"/api/users/{admin_id}", json={"role": "editor"}).status_code == 422
 
     ch_id = studio_client.post("/api/chapters", json={"chapter_key": "1", "raw_jp_text": "スバル。"}).json()["id"]
     assert studio_client.patch(f"/api/chapters/{ch_id}", json={"status": "ready"}).status_code == 200
@@ -329,7 +331,10 @@ def test_c6_c7_translator_cannot_downgrade_ready_and_last_admin_protected(studio
         "/api/auth/register-invite",
         json={"token": inv, "username": "cev2", "display_name": "Cev2", "password": "StrongPassword1!"},
     )
-    assert studio_client.patch(f"/api/chapters/{ch_id}", json={"status": "draft"}).status_code == 403
+    # Translator now has full chapter editorial permissions (can change ready -> draft),
+    # while admin-only actions (like deleting chapters) remain forbidden
+    assert studio_client.patch(f"/api/chapters/{ch_id}", json={"status": "draft"}).status_code == 200
+    assert studio_client.delete(f"/api/chapters/{ch_id}").status_code == 403
 
 
 def test_is_dialogue_text_rejects_leading_quoted_term_narration():

@@ -156,7 +156,7 @@ def export_chapter_images_zip(
 @router.post("/api/chapters/{chapter_id}/publish/wordpress", dependencies=[Depends(verify_csrf)])
 def publish_chapter_to_wordpress(
     chapter_id: int,
-    _user: User = Depends(require_roles("admin", "editor")),
+    _user: User = Depends(require_roles("admin", "translator")),
     db: Session = Depends(get_db),
 ) -> dict:
     ch = db.get(Chapter, chapter_id)

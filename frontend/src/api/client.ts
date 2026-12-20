@@ -2,7 +2,7 @@ export interface User {
   id: number
   username: string
   display_name: string
-  role: 'admin' | 'editor' | 'translator'
+  role: 'admin' | 'translator'
   is_active: boolean
   preferred_theme: 'emilia' | 'rem' | 'beatrice' | 'subaru'
   use_personal_keys_first: boolean

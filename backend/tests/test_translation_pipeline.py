@@ -131,6 +131,9 @@ def test_chapter_status_permissions(studio_client):
     )
     ch_id = created.json()["id"]
 
+    # Legacy 'editor' role is no longer accepted
+    assert studio_client.post("/api/users/invites", json={"role": "editor"}).status_code == 422
+
     # Create translator user
     inv = studio_client.post("/api/users/invites", json={"role": "translator"}).json()["token"]
     studio_client.post("/api/auth/logout")
@@ -140,8 +143,13 @@ def test_chapter_status_permissions(studio_client):
     )
     assert reg.status_code == 200
 
-    # Translator cannot mark ready or delete chapter
-    assert studio_client.patch(f"/api/chapters/{ch_id}", json={"status": "ready"}).status_code == 403
-    assert studio_client.delete(f"/api/chapters/{ch_id}").status_code == 403
-    # Translator CAN mark in_review
+    # Translator CAN mark ready/published/in_review and update translation settings,
+    # but CANNOT delete chapter or manage users
+    assert studio_client.patch(f"/api/chapters/{ch_id}", json={"status": "ready"}).status_code == 200
     assert studio_client.patch(f"/api/chapters/{ch_id}", json={"status": "in_review"}).status_code == 200
+    assert studio_client.put(
+        "/api/settings/translation",
+        json={"batch_chars": 6000, "batch_size": 25, "speaker_window_size": 45, "thinking_mode": "low"},
+    ).status_code == 200
+    assert studio_client.delete(f"/api/chapters/{ch_id}").status_code == 403
+    assert studio_client.get("/api/users").status_code == 403

@@ -391,9 +391,6 @@ export function EditorPage({ chapterId, onBack }: EditorPageProps) {
     )
   }
 
-  const isStatusLockedForTranslator =
-    user?.role === 'translator' && (chapter.status === 'ready' || chapter.status === 'published')
-
   const dialogueCount = blocks.filter((b) => b.is_dialogue).length
   const approvedDialogueCount = blocks.filter((b) => b.is_dialogue && b.speaker_status === 'approved').length
 
@@ -422,7 +419,6 @@ export function EditorPage({ chapterId, onBack }: EditorPageProps) {
           <select
             className="studio-input w-auto py-1 text-xs"
             value={chapter.status}
-            disabled={isStatusLockedForTranslator}
             onChange={async (e) => {
               try {
                 const updated = await api.updateChapter(chapterId, { status: e.target.value })
@@ -435,12 +431,8 @@ export function EditorPage({ chapterId, onBack }: EditorPageProps) {
             <option value="draft">Taslak</option>
             <option value="translated">Çevrildi</option>
             <option value="in_review">İncelemede</option>
-            {(user?.role === 'admin' || user?.role === 'editor' || chapter.status === 'ready') && (
-              <option value="ready">Yayına Hazır</option>
-            )}
-            {(user?.role === 'admin' || user?.role === 'editor' || chapter.status === 'published') && (
-              <option value="published">Yayınlandı</option>
-            )}
+            <option value="ready">Yayına Hazır</option>
+            <option value="published">Yayınlandı</option>
           </select>
 
           <button
@@ -1314,7 +1306,7 @@ export function EditorPage({ chapterId, onBack }: EditorPageProps) {
               >
                 <Download size={14} /> .html İndir
               </button>
-              {wpConfigured && (user?.role === 'admin' || user?.role === 'editor') && (
+              {wpConfigured && (
                 <button onClick={handlePushWp} disabled={wpBusy} className="studio-btn studio-btn-primary">
                   <Send size={14} /> {wpBusy ? 'Gönderiliyor...' : "WordPress'e Taslak Gönder"}
                 </button>

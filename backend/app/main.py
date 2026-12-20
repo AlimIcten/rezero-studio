@@ -20,9 +20,12 @@ async def lifespan(_app: FastAPI):
     init_db(settings.db_url)
     with SessionLocal() as db:
         # Recover chapters stuck in 'translating' after a crash/restart
-        from app.models import Chapter
+        # and migrate any legacy 'editor' roles to 'translator'
+        from app.models import Chapter, Invite, User
 
         db.query(Chapter).filter(Chapter.status == "translating").update({"status": "draft"})
+        db.query(User).filter(User.role == "editor").update({"role": "translator"})
+        db.query(Invite).filter(Invite.role == "editor").update({"role": "translator"})
         db.commit()
         if os.environ.get("SKIP_SEED_ON_STARTUP", "0") != "1":
             seed_initial_data(db, seeds_dir=settings.seeds_dir)

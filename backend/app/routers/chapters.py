@@ -304,14 +304,6 @@ def update_chapter(
     ch = db.get(Chapter, chapter_id)
     if not ch:
         raise HTTPException(status_code=404, detail="Bölüm bulunamadı.")
-    if (
-        (payload.status in {"ready", "published"} or (payload.status is not None and ch.status in {"ready", "published"}))
-        and user.role not in {"admin", "editor"}
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Yayına Hazır veya Yayınlandı durumundaki bölümü yalnızca Editör veya Admin değiştirebilir.",
-        )
     if payload.arc_number is not None:
         ch.arc_number = payload.arc_number
     if payload.chapter_key is not None and payload.chapter_key.strip():
@@ -349,8 +341,6 @@ def start_chapter_translation(
     ch = db.get(Chapter, chapter_id)
     if not ch:
         raise HTTPException(status_code=404, detail="Bölüm bulunamadı.")
-    if ch.status in {"ready", "published"} and user.role not in {"admin", "editor"}:
-        raise HTTPException(status_code=403, detail="Yayına hazır/yayınlanmış bölümde çeviri başlatılamaz.")
     keys = resolve_api_keys_for_user(db, user, mode=payload.key_mode)
     if not keys:
         raise HTTPException(

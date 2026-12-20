@@ -277,7 +277,7 @@ def get_translation_settings(
 @router.put("/api/settings/translation", dependencies=[Depends(verify_csrf)])
 def update_translation_settings(
     payload: TranslationSettingsRequest,
-    _user: User = Depends(require_roles("admin", "editor")),
+    _user: User = Depends(require_roles("admin", "translator")),
     db: Session = Depends(get_db),
 ) -> dict:
     values = payload.model_dump()

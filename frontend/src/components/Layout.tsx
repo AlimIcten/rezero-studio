@@ -14,7 +14,6 @@ export type NavTab = 'chapters' | 'translate' | 'glossary' | 'settings'
 
 const ROLE_LABELS: Record<string, string> = {
   admin: 'Admin',
-  editor: 'Editör',
   translator: 'Çevirmen',
 }
 

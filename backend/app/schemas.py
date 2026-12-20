@@ -5,7 +5,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
-RoleType = Literal["admin", "editor", "translator"]
+RoleType = Literal["admin", "translator"]
 ThemeType = Literal["emilia", "rem", "beatrice", "subaru"]
 ApiKeyScope = Literal["shared", "personal"]
 ChapterStatus = Literal["draft", "translating", "translated", "in_review", "ready", "published"]
