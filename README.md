@@ -4,6 +4,7 @@
 ![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)
 ![React 19 + TypeScript](https://img.shields.io/badge/Frontend-React%2019%20%2B%20TS-61DAFB?logo=react&logoColor=black)
 ![Docker Ready](https://img.shields.io/badge/Self--Host-Docker%20Compose-2496ED?logo=docker&logoColor=white)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
 `rezeroturkce.com` çevirmenleri, editörleri ve site sahipleri için geliştirilmiş, kendi sunucunuzda veya bilgisayarınızda barındırabileceğiniz (self-host) web tabanlı Japonca → Türkçe Re:Zero çeviri ve editörlük stüdyosu.
 
@@ -119,4 +120,4 @@ rezero-studio/
 
 - Katkı süreci için [CONTRIBUTING.md](CONTRIBUTING.md) dosyasına bakın.
 - Güvenlik açıklarını bildirmek için [SECURITY.md](SECURITY.md) kılavuzunu izleyin.
-- **Lisans:** Depo şu an özel (private) geliştirme aşamasındadır; açık kaynak lisansı yayınlama öncesinde belirlenecektir.
+- **Lisans:** [GNU General Public License v3.0 (GPL-3.0)](LICENSE) altında lisanslanmıştır.
