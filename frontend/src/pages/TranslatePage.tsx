@@ -34,7 +34,7 @@ export function TranslatePage({ onOpenEditor }: TranslatePageProps) {
   const [sourceMode, setSourceMode] = useState<'arc' | 'manual' | 'url'>('arc')
   const [arcs, setArcs] = useState<ArcItem[]>([])
   const [selectedArc, setSelectedArc] = useState<number>(10)
-  const [chapterKey, setChapterKey] = useState('20')
+  const [chapterKey, setChapterKey] = useState('')
   const [arcChapters, setArcChapters] = useState<ArcChapterItem[]>([])
   const [arcLoading, setArcLoading] = useState(false)
   const [chapterSearch, setChapterSearch] = useState('')
@@ -288,13 +288,13 @@ export function TranslatePage({ onOpenEditor }: TranslatePageProps) {
           </div>
           <div>
             <label className="block text-xs mb-1" style={{ color: 'var(--text-sub)' }}>
-              Bölüm No (örn: 20, 0, 11.5)
+              Bölüm No
             </label>
             <input
               className="studio-input"
               value={chapterKey}
               onChange={(e) => setChapterKey(e.target.value)}
-              placeholder="20"
+              placeholder="Bölüm numarası (örn: 1, 11.5)"
             />
           </div>
           <div>
@@ -399,7 +399,7 @@ export function TranslatePage({ onOpenEditor }: TranslatePageProps) {
               <label className="block text-xs mb-1" style={{ color: 'var(--text-sub)' }}>
                 Japonca Başlık (Opsiyonel)
               </label>
-              <input className="studio-input" value={titleJp} onChange={(e) => setTitleJp(e.target.value)} placeholder="第十章２０..." />
+              <input className="studio-input" value={titleJp} onChange={(e) => setTitleJp(e.target.value)} placeholder="Japonca başlık (opsiyonel)" />
             </div>
             <div>
               <label className="block text-xs mb-1" style={{ color: 'var(--text-sub)' }}>

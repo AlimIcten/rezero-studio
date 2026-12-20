@@ -67,7 +67,7 @@ export function Layout({ activeTab, onSelectTab, children }: LayoutProps) {
                 Re:Zero Studio
               </div>
               <div className="text-xs mt-0.5 truncate" style={{ color: 'var(--text-muted)' }}>
-                Çeviri & Editörlük
+                Çeviri Stüdyosu
               </div>
             </div>
           )}

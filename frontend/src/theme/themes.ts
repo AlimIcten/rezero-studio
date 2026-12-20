@@ -14,7 +14,7 @@ export const THEMES: Record<ThemeId, MatteTheme> = {
   emilia: {
     id: 'emilia',
     title: 'Emilia',
-    subtitle: 'Mat Lavanta & Buz',
+    subtitle: 'Lavanta & Buz',
     isLight: false,
     previewDots: ['#2E2A40', '#A698D9', '#8FB8CC'],
     vars: {
@@ -41,7 +41,7 @@ export const THEMES: Record<ThemeId, MatteTheme> = {
   rem: {
     id: 'rem',
     title: 'Rem',
-    subtitle: 'Mat Gece Mavisi',
+    subtitle: 'Gece Mavisi',
     isLight: false,
     previewDots: ['#253244', '#7FAFD4', '#9CB4CC'],
     vars: {
@@ -68,7 +68,7 @@ export const THEMES: Record<ThemeId, MatteTheme> = {
   beatrice: {
     id: 'beatrice',
     title: 'Beatrice',
-    subtitle: 'Mat Parşömen Sepya',
+    subtitle: 'Parşömen Sepya',
     isLight: true,
     previewDots: ['#DAD2C4', '#8C5A2B', '#944E63'],
     vars: {
@@ -95,7 +95,7 @@ export const THEMES: Record<ThemeId, MatteTheme> = {
   subaru: {
     id: 'subaru',
     title: 'Subaru',
-    subtitle: 'Mat Grafit & Kehribar',
+    subtitle: 'Grafit & Kehribar',
     isLight: false,
     previewDots: ['#3A2B20', '#D99866', '#C8A66B'],
     vars: {

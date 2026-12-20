@@ -999,7 +999,7 @@ export function EditorPage({ chapterId, onBack }: EditorPageProps) {
                 className="studio-input"
                 value={speakerInput}
                 onChange={(e) => setSpeakerInput(e.target.value)}
-                placeholder="Subaru, Emilia, Natsumi, ???..."
+                placeholder="Konuşmacı adını girin"
                 autoFocus
               />
               <datalist id="known-speakers-list">
@@ -1162,11 +1162,11 @@ export function EditorPage({ chapterId, onBack }: EditorPageProps) {
             </div>
             <div>
               <label className="block text-xs mb-1" style={{ color: 'var(--text-sub)' }}>veya Görsel URL'si</label>
-              <input className="studio-input" value={imgUrl} onChange={(e) => setImgUrl(e.target.value)} placeholder="https://www.rezeroturkce.com/wp-content/uploads/..." />
+              <input className="studio-input" value={imgUrl} onChange={(e) => setImgUrl(e.target.value)} placeholder="Görsel bağlantısı (https://...)" />
             </div>
             <div>
               <label className="block text-xs mb-1" style={{ color: 'var(--text-sub)' }}>Görsel Sahibi / Çizer Linki</label>
-              <input className="studio-input" value={imgCreditUrl} onChange={(e) => setImgCreditUrl(e.target.value)} placeholder="https://x.com/..." />
+              <input className="studio-input" value={imgCreditUrl} onChange={(e) => setImgCreditUrl(e.target.value)} placeholder="Kaynak bağlantısı (opsiyonel)" />
             </div>
             <div className="grid grid-cols-2 gap-2">
               <input className="studio-input" value={imgCreditLabel} onChange={(e) => setImgCreditLabel(e.target.value)} placeholder="Görsel Sahibi" />
