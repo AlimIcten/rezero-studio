@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Response, status
 from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -18,14 +18,20 @@ from app.schemas import (
     SetupRequest,
     UserOut,
 )
-from app.security import create_access_token, hash_password, hash_token, verify_password
+from app.security import (
+    create_access_token,
+    decode_access_token,
+    hash_password,
+    hash_token,
+    verify_password,
+)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
 def _set_session_cookie(response: Response, user: User) -> None:
     settings = get_settings()
-    token = create_access_token(user.id, user.role)
+    token = create_access_token(user.id, user.role, token_version=int(user.token_version or 0))
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=token,
@@ -136,8 +142,34 @@ def register_with_invite(
 
 
 @router.post("/logout", dependencies=[Depends(verify_csrf)])
-def logout(response: Response) -> dict:
-    response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
+def logout(
+    response: Response,
+    session_cookie: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    authorization: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+) -> dict:
+    token = session_cookie
+    if not token and authorization and authorization.lower().startswith("bearer "):
+        token = authorization[7:].strip()
+    if token:
+        try:
+            payload = decode_access_token(token)
+            user_id = int(payload["sub"])
+            token_version = int(payload["tv"])
+            user = db.get(User, user_id)
+            if user and user.is_active and token_version == int(user.token_version or 0):
+                user.token_version = int(user.token_version or 0) + 1
+                db.commit()
+        except Exception:
+            pass
+    settings = get_settings()
+    response.delete_cookie(
+        key=SESSION_COOKIE_NAME,
+        path="/",
+        httponly=True,
+        samesite="lax",
+        secure=settings.cookie_secure,
+    )
     return {"ok": True}
 
 
@@ -149,18 +181,29 @@ def me(user: User = Depends(get_current_user)) -> UserOut:
 @router.patch("/me", response_model=UserOut, dependencies=[Depends(verify_csrf)])
 def update_profile(
     payload: ProfileUpdateRequest,
+    response: Response,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> UserOut:
+    password_changed = False
+    if payload.new_password:
+        if not payload.current_password or not verify_password(payload.current_password, user.password_hash):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Şifre değiştirmek için mevcut şifrenizi doğru girmelisiniz.",
+            )
+        user.password_hash = hash_password(payload.new_password)
+        user.token_version = int(user.token_version or 0) + 1
+        password_changed = True
     if payload.display_name is not None:
         user.display_name = payload.display_name.strip()
     if payload.preferred_theme is not None:
         user.preferred_theme = payload.preferred_theme
     if payload.use_personal_keys_first is not None:
         user.use_personal_keys_first = payload.use_personal_keys_first
-    if payload.new_password:
-        user.password_hash = hash_password(payload.new_password)
     db.add(user)
     db.commit()
     db.refresh(user)
+    if password_changed:
+        _set_session_cookie(response, user)
     return UserOut.model_validate(user)

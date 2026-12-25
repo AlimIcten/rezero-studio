@@ -49,6 +49,7 @@ class ProfileUpdateRequest(BaseModel):
     display_name: Optional[str] = Field(default=None, min_length=1, max_length=120)
     preferred_theme: Optional[ThemeType] = None
     use_personal_keys_first: Optional[bool] = None
+    current_password: Optional[str] = Field(default=None, min_length=1, max_length=128)
     new_password: Optional[str] = Field(default=None, min_length=8, max_length=128)
 
 

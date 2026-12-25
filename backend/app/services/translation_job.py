@@ -16,8 +16,12 @@ from app.engine.qa import (
 )
 from app.engine.syosetu import format_rezero_tr_title, is_dialogue_text, strip_raw_title_prefix
 from app.engine.voices import build_voice_context
-from app.models import Chapter, ChapterBlock, GlossaryTerm, ModelConfig
-from app.services.glossary_matcher import find_glossary_matches, format_glossary_prompt_hint
+from app.models import Chapter, ChapterBlock, ModelConfig
+from app.services.glossary_matcher import (
+    find_glossary_matches,
+    format_glossary_prompt_hint,
+    get_cached_glossary_terms,
+)
 
 TRANSLATION_SYSTEM_PROMPT = (
     "Sen Re:Zero kara Hajimeru Isekai Seikatsu Web Novel için profesyonel bir Japonca-Türkçe edebi çevirmensin.\n"
@@ -276,7 +280,7 @@ class TranslationJobManager:
                 .all()
             ] or ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-3.7-flash"]
 
-            terms = db.query(GlossaryTerm).all()
+            terms = get_cached_glossary_terms(db)
             blocks = (
                 db.query(ChapterBlock)
                 .filter(ChapterBlock.chapter_id == chapter_id)
@@ -331,8 +335,13 @@ class TranslationJobManager:
                 )
                 for batch_idx, batch in enumerate(batches, start=1):
                     if cancel_event.is_set():
-                        chapter.status = "draft"
-                        db.commit()
+                        try:
+                            fresh_ch = db.get(Chapter, chapter_id)
+                            if fresh_ch is not None:
+                                fresh_ch.status = "draft"
+                                db.commit()
+                        except Exception:
+                            db.rollback()
                         self._emit(
                             chapter_id,
                             "cancelled",
@@ -354,7 +363,7 @@ class TranslationJobManager:
                     ]
 
                     batch_jp = [b.source_jp for b in batch]
-                    batch_matches_per_block = [find_glossary_matches(jp, terms) for jp in batch_jp]
+                    batch_matches_per_block = [find_glossary_matches(jp, terms, presorted=True) for jp in batch_jp]
                     flat_matches = [m for sub in batch_matches_per_block for m in sub]
                     glossary_hint = format_glossary_prompt_hint(flat_matches)
                     # Include lookahead JP in voice detection so characters revealed right after a quote get their voice guide
@@ -456,8 +465,13 @@ class TranslationJobManager:
                                 translated_list[pos_i] = fixed
 
                     if cancel_event.is_set():
-                        chapter.status = "draft"
-                        db.commit()
+                        try:
+                            fresh_ch = db.get(Chapter, chapter_id)
+                            if fresh_ch is not None:
+                                fresh_ch.status = "draft"
+                                db.commit()
+                        except Exception:
+                            db.rollback()
                         self._emit(
                             chapter_id,
                             "cancelled",
@@ -512,8 +526,20 @@ class TranslationJobManager:
                     "incomplete": remaining_empty,
                 }
             except Exception as exc:
-                chapter.status = "draft"
-                db.commit()
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
+                try:
+                    fresh_ch = db.get(Chapter, chapter_id)
+                    if fresh_ch is not None:
+                        fresh_ch.status = "draft"
+                        db.commit()
+                except Exception:
+                    try:
+                        db.rollback()
+                    except Exception:
+                        pass
                 self._emit(chapter_id, "job_error", {"message": str(exc)})
                 return {"status": "error", "error": str(exc)}
 

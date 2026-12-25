@@ -8,6 +8,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+from sqlalchemy import case, func, or_
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -62,40 +63,93 @@ class TranslateChapterRequest(BaseModel):
     sync: bool = False
 
 
-def _serialize_chapter(ch: Chapter, db: Session) -> dict:
-    blocks = db.query(ChapterBlock).filter(ChapterBlock.chapter_id == ch.id).all()
-    dialogue_total = sum(1 for b in blocks if b.is_dialogue)
-    dialogue_approved = sum(1 for b in blocks if b.is_dialogue and b.speaker_status == "approved")
-    translator = db.get(User, ch.translator_id) if ch.translator_id else None
-    now = datetime.now(timezone.utc)
-    locked_at = ch.locked_at
-    if locked_at and locked_at.tzinfo is None:
-        locked_at = locked_at.replace(tzinfo=timezone.utc)
-    lock_active = bool(ch.locked_by and locked_at and locked_at > (now - timedelta(minutes=2)))
-    locker = db.get(User, ch.locked_by) if lock_active else None
-    return {
-        "id": ch.id,
-        "arc_number": ch.arc_number,
-        "chapter_key": ch.chapter_key,
-        "source_url": ch.source_url,
-        "source_title_jp": ch.source_title_jp,
-        "title_tr": ch.title_tr,
-        "status": ch.status,
-        "translation_progress": ch.translation_progress,
-        "total_paragraphs": ch.total_paragraphs,
-        "dialogue_total": dialogue_total,
-        "dialogue_approved": dialogue_approved,
-        "translator_name": translator.display_name if translator else None,
-        "locked_by_name": locker.display_name if locker else None,
-        "locked_by": ch.locked_by if lock_active else None,
-        "wp_post_id": ch.wp_post_id,
-        "wp_post_url": ch.wp_post_url,
-        "is_running": job_manager.is_running(ch.id),
-        "last_error": job_manager.get_last_error(ch.id),
-        "recent_logs": job_manager.get_recent_logs(ch.id),
-        "created_at": ch.created_at.isoformat(),
-        "updated_at": ch.updated_at.isoformat(),
+def _serialize_chapters(chapters: list[Chapter], db: Session) -> list[dict]:
+    if not chapters:
+        return []
+
+    chapter_ids = [ch.id for ch in chapters]
+    dialogue_rows = (
+        db.query(
+            ChapterBlock.chapter_id,
+            func.coalesce(func.sum(case((ChapterBlock.is_dialogue.is_(True), 1), else_=0)), 0),
+            func.coalesce(
+                func.sum(
+                    case(
+                        (
+                            (ChapterBlock.is_dialogue.is_(True)) & (ChapterBlock.speaker_status == "approved"),
+                            1,
+                        ),
+                        else_=0,
+                    )
+                ),
+                0,
+            ),
+        )
+        .filter(ChapterBlock.chapter_id.in_(chapter_ids))
+        .group_by(ChapterBlock.chapter_id)
+        .all()
+    )
+    dialogue_counts: dict[int, tuple[int, int]] = {
+        cid: (int(total or 0), int(approved or 0))
+        for cid, total, approved in dialogue_rows
     }
+
+    now = datetime.now(timezone.utc)
+    stale_cutoff = now - timedelta(minutes=2)
+    active_locks: dict[int, Optional[int]] = {}
+    user_ids: set[int] = set()
+    for ch in chapters:
+        if ch.translator_id:
+            user_ids.add(ch.translator_id)
+        locked_at = ch.locked_at
+        if locked_at and locked_at.tzinfo is None:
+            locked_at = locked_at.replace(tzinfo=timezone.utc)
+        lock_active = bool(ch.locked_by and locked_at and locked_at > stale_cutoff)
+        active_locks[ch.id] = ch.locked_by if lock_active else None
+        if lock_active and ch.locked_by:
+            user_ids.add(ch.locked_by)
+
+    users_by_id: dict[int, User] = {}
+    if user_ids:
+        for u in db.query(User).filter(User.id.in_(user_ids)).all():
+            users_by_id[u.id] = u
+
+    out: list[dict] = []
+    for ch in chapters:
+        dialogue_total, dialogue_approved = dialogue_counts.get(ch.id, (0, 0))
+        translator = users_by_id.get(ch.translator_id) if ch.translator_id else None
+        locker_id = active_locks.get(ch.id)
+        locker = users_by_id.get(locker_id) if locker_id else None
+        out.append(
+            {
+                "id": ch.id,
+                "arc_number": ch.arc_number,
+                "chapter_key": ch.chapter_key,
+                "source_url": ch.source_url,
+                "source_title_jp": ch.source_title_jp,
+                "title_tr": ch.title_tr,
+                "status": ch.status,
+                "translation_progress": ch.translation_progress,
+                "total_paragraphs": ch.total_paragraphs,
+                "dialogue_total": dialogue_total,
+                "dialogue_approved": dialogue_approved,
+                "translator_name": translator.display_name if translator else None,
+                "locked_by_name": locker.display_name if locker else None,
+                "locked_by": locker_id,
+                "wp_post_id": ch.wp_post_id,
+                "wp_post_url": ch.wp_post_url,
+                "is_running": job_manager.is_running(ch.id),
+                "last_error": job_manager.get_last_error(ch.id),
+                "recent_logs": job_manager.get_recent_logs(ch.id),
+                "created_at": ch.created_at.isoformat(),
+                "updated_at": ch.updated_at.isoformat(),
+            }
+        )
+    return out
+
+
+def _serialize_chapter(ch: Chapter, db: Session) -> dict:
+    return _serialize_chapters([ch], db)[0]
 
 
 def _create_blocks_from_paragraphs(db: Session, chapter_id: int, paragraphs: list[str]) -> int:
@@ -224,7 +278,7 @@ def list_chapters(
     if status_filter and status_filter != "all":
         q = q.filter(Chapter.status == status_filter)
     rows = q.order_by(Chapter.updated_at.desc(), Chapter.id.desc()).all()
-    return [_serialize_chapter(ch, db) for ch in rows]
+    return _serialize_chapters(rows, db)
 
 
 @router.get("/api/chapters/check-duplicate")
@@ -240,18 +294,23 @@ def check_duplicate_chapter(
     if not clean_key and not clean_url:
         return []
 
-    rows = db.query(Chapter).order_by(Chapter.updated_at.desc(), Chapter.id.desc()).all()
-    matches: list[Chapter] = []
-    for ch in rows:
-        url_match = bool(clean_url and ch.source_url and ch.source_url.strip().rstrip("/").lower() == clean_url)
-        key_match = bool(
-            clean_key
-            and (ch.chapter_key or "").strip().lower() == clean_key
-            and (arc_number is None or ch.arc_number == arc_number)
-        )
-        if url_match or key_match:
-            matches.append(ch)
-    return [_serialize_chapter(ch, db) for ch in matches]
+    conditions = []
+    if clean_url:
+        norm_url = func.lower(func.rtrim(func.trim(Chapter.source_url), "/"))
+        conditions.append((Chapter.source_url != "") & (norm_url == clean_url))
+    if clean_key:
+        key_cond = func.lower(func.trim(Chapter.chapter_key)) == clean_key
+        if arc_number is not None:
+            key_cond = key_cond & (Chapter.arc_number == arc_number)
+        conditions.append(key_cond)
+
+    matches = (
+        db.query(Chapter)
+        .filter(or_(*conditions))
+        .order_by(Chapter.updated_at.desc(), Chapter.id.desc())
+        .all()
+    )
+    return _serialize_chapters(matches, db)
 
 
 @router.post("/api/chapters", dependencies=[Depends(verify_csrf)])
@@ -353,6 +412,7 @@ def delete_chapter(
     ch = db.get(Chapter, chapter_id)
     if not ch:
         raise HTTPException(status_code=404, detail="Bölüm bulunamadı.")
+    job_manager.cancel(chapter_id)
     db.delete(ch)
     db.commit()
     return {"ok": True}

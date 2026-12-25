@@ -103,24 +103,32 @@ switch ($mode) {
     }
 }
 
-@(
+function Write-Utf8NoBom([string]$Path, [string]$Content) {
+    $fullPath = if ([System.IO.Path]::IsPathRooted($Path)) { $Path } else { Join-Path (Get-Location).Path $Path }
+    $normalized = $Content -replace "`r`n", "`n"
+    [System.IO.File]::WriteAllText($fullPath, $normalized, [System.Text.UTF8Encoding]::new($false))
+}
+
+$envContent = @(
     "BIND_HOST=$bindHost"
     "PORT=$port"
     "COOKIE_SECURE=$cookieSecure"
     "APP_SECRET_KEY=$existingSecret"
-) | Set-Content -Path ".env" -Encoding UTF8
+) -join "`n"
+Write-Utf8NoBom ".env" "$envContent`n"
 
 Write-Host ""
 Write-Host ".env dosyası oluşturuldu."
 
 if ($useCaddy) {
-    @"
+    $caddyfileContent = @"
 $domain {
     reverse_proxy rezero-studio:8000
 }
-"@ | Set-Content -Path "Caddyfile" -Encoding UTF8
+"@
+    Write-Utf8NoBom "Caddyfile" "$caddyfileContent`n"
 
-    @'
+    $composeCaddyContent = @'
 services:
   caddy:
     image: caddy:2-alpine
@@ -139,7 +147,8 @@ services:
 volumes:
   caddy_data:
   caddy_config:
-'@ | Set-Content -Path "docker-compose.caddy.yml" -Encoding UTF8
+'@
+    Write-Utf8NoBom "docker-compose.caddy.yml" "$composeCaddyContent`n"
 
     Write-Host "Caddyfile ve docker-compose.caddy.yml oluşturuldu."
     Write-Host "Uygulama ve Caddy derlenip başlatılıyor..."

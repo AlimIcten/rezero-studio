@@ -164,7 +164,15 @@ export const api = {
     request<{ user: User }>('/api/auth/register-invite', { method: 'POST', body: JSON.stringify(body) }),
   logout: () => request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
   me: () => request<User>('/api/auth/me'),
-  updateProfile: (body: Partial<{ display_name: string; preferred_theme: string; use_personal_keys_first: boolean; new_password: string }>) =>
+  updateProfile: (
+    body: Partial<{
+      display_name: string
+      preferred_theme: string
+      use_personal_keys_first: boolean
+      current_password: string
+      new_password: string
+    }>
+  ) =>
     request<User>('/api/auth/me', { method: 'PATCH', body: JSON.stringify(body) }),
 
   // Users & invites

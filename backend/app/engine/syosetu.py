@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import tempfile
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -42,6 +45,7 @@ ROMAN_ARCS: dict[int, str] = {
 SCENE_BREAK_RE = re.compile(r"^[\s△▼▽▲※＊*・\-—―─=＝]+$")
 _JP_DIGITS = str.maketrans("０１２３４５６７８９", "0123456789")
 _TOC_TTL_SECONDS = 3600
+_TOC_CACHE_LOCK = threading.Lock()
 
 
 @dataclass
@@ -267,9 +271,42 @@ def _load_toc_cache() -> dict:
 def _save_toc_cache(data: dict) -> None:
     p = _toc_cache_path()
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(p)
+    with _TOC_CACHE_LOCK:
+        _write_toc_cache_atomic(p, data)
+
+
+def _write_toc_cache_atomic(p: Path, data: dict) -> None:
+    tmp_path: Optional[Path] = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=str(p.parent),
+            prefix=f"{p.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as fh:
+            tmp_path = Path(fh.name)
+            json.dump(data, fh, ensure_ascii=False)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_path, p)
+    except Exception:
+        if tmp_path is not None:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except Exception:
+                pass
+        raise
+
+
+def _update_toc_cache_arc(arc_key: str, entry: dict) -> None:
+    p = _toc_cache_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with _TOC_CACHE_LOCK:
+        latest = _load_toc_cache()
+        latest.setdefault("arcs", {})[arc_key] = entry
+        _write_toc_cache_atomic(p, latest)
 
 
 def _parse_eplist_page(html: str, current_arc: int) -> tuple[list[dict], int, bool]:
@@ -394,23 +431,43 @@ def fetch_syosetu_arc_chapters(arc_number: int, *, force_refresh: bool = False, 
         collected: list[dict] = []
         if arc_number >= 8 and max_page > 1:
             # Tail-first scan: only fetches 1-3 pages (~1s) for recent arcs
-            page_chunks: list[list[dict]] = []
+            page_chunks: list[tuple[list[dict], int]] = []
             for p in range(max_page, 0, -1):
                 url = f"{SYOSETU_BASE}/" if p == 1 else f"{SYOSETU_BASE}/?p={p}"
-                html = first_resp.text if p == 1 else client.get(url).text
-                page_items, _, _ = _parse_eplist_page(html, 0)
-                page_chunks.append(page_items)
+                if p == 1:
+                    html = first_resp.text
+                else:
+                    resp = client.get(url)
+                    resp.raise_for_status()
+                    html = resp.text
+                page_items, end_arc, _ = _parse_eplist_page(html, 0)
+                page_chunks.append((page_items, end_arc))
                 arcs_on_page = {it["arc_number"] for it in page_items if it["arc_number"] > 0}
                 if arcs_on_page and min(arcs_on_page) < arc_number:
                     break
-            for chunk in reversed(page_chunks):
-                collected.extend(chunk)
+            # Replay pages in chronological order so page-leading interludes (arc_number == 0)
+            # inherit the arc context carried over from the preceding page.
+            cur_arc = 0
+            for chunk, end_arc in reversed(page_chunks):
+                for it in chunk:
+                    if it["arc_number"] > 0:
+                        cur_arc = it["arc_number"]
+                    elif cur_arc > 0:
+                        it = {**it, "arc_number": cur_arc}
+                    collected.append(it)
+                if end_arc > 0:
+                    cur_arc = end_arc
         else:
             # Forward scan from page 1 until we pass target arc
             cur_arc = 0
             for p in range(1, max_page + 1):
                 url = f"{SYOSETU_BASE}/" if p == 1 else f"{SYOSETU_BASE}/?p={p}"
-                html = first_resp.text if p == 1 else client.get(url).text
+                if p == 1:
+                    html = first_resp.text
+                else:
+                    resp = client.get(url)
+                    resp.raise_for_status()
+                    html = resp.text
                 page_items, cur_arc, has_next = _parse_eplist_page(html, cur_arc)
                 collected.extend(page_items)
                 if cur_arc > arc_number:
@@ -430,8 +487,8 @@ def fetch_syosetu_arc_chapters(arc_number: int, *, force_refresh: bool = False, 
         filtered.append(it)
 
     assigned = _assign_chapter_keys(filtered)
-    cache.setdefault("arcs", {})[arc_key] = {"fetched_at": now, "items": assigned}
-    _save_toc_cache(cache)
+    if assigned:
+        _update_toc_cache_arc(arc_key, {"fetched_at": now, "items": assigned})
     return assigned
 
 
