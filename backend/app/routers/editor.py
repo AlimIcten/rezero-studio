@@ -21,7 +21,7 @@ from app.engine.syosetu import is_dialogue_text
 from app.models import BlockRevision, Chapter, ChapterBlock, GlossaryTerm, User
 from app.routers.api_keys import resolve_api_keys_for_user
 from app.schemas import BlockType, NoteStyle
-from app.services.glossary_matcher import find_glossary_matches
+from app.services.glossary_matcher import find_glossary_matches, get_cached_glossary_terms
 from app.services.speaker_tagger import suggest_speakers_for_chapter
 
 router = APIRouter(tags=["editor"])
@@ -227,11 +227,13 @@ def update_block(
         "updated_by": user.id,
     }
 
-    if blk.block_type == "paragraph" and new_source_jp and (not blk.glossary_matches_json or blk.glossary_matches_json == "[]"):
-        terms = db.query(GlossaryTerm).all()
-        recomputed = find_glossary_matches(new_source_jp, terms)
-        if recomputed:
+    if blk.block_type == "paragraph" and payload.source_jp is not None:
+        if new_source_jp:
+            terms = get_cached_glossary_terms(db)
+            recomputed = find_glossary_matches(new_source_jp, terms, presorted=True)
             update_values["glossary_matches_json"] = json.dumps(recomputed, ensure_ascii=False)
+        else:
+            update_values["glossary_matches_json"] = "[]"
 
     res = db.execute(
         update(ChapterBlock)

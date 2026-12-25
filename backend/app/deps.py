@@ -43,12 +43,18 @@ def get_current_user(
     try:
         payload = decode_access_token(token)
         user_id = int(payload["sub"])
-    except (jwt.PyJWTError, KeyError, ValueError):
+        token_version = int(payload["tv"])
+    except (jwt.PyJWTError, KeyError, ValueError, TypeError):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Geçersiz veya süresi dolmuş oturum.")
 
     user = db.get(User, user_id)
     if not user or not user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Hesap etkin değil.")
+    if token_version != int(user.token_version or 0):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Oturum geçersiz kılındı. Lütfen tekrar giriş yapın.",
+        )
     return user
 
 

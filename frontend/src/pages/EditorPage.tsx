@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ArrowLeft,
   Check,
@@ -49,23 +49,44 @@ const ACTION_LABELS_TR: Record<string, string> = {
   restore: 'Geri alındı',
 }
 
-function highlightGlossaryInLeaf(
-  text: string,
-  uniqueTerms: GlossaryMatch[],
-  onClickTerm: (m: GlossaryMatch) => void,
-  keyPrefix: string
-): React.ReactNode {
-  if (!text || uniqueTerms.length === 0) return text
+interface CompiledGlossary {
+  regex: RegExp | null
+  byTr: Map<string, GlossaryMatch>
+}
+
+function compileGlossaryMatcher(matches: GlossaryMatch[]): CompiledGlossary {
+  const uniqueTerms = Array.from(
+    new Map(matches.filter((m) => m.tr && m.tr.length >= 2).map((m) => [m.tr, m])).values()
+  ).sort((a, b) => b.tr.length - a.tr.length)
+
+  if (uniqueTerms.length === 0) {
+    return { regex: null, byTr: new Map() }
+  }
+
+  const byTr = new Map<string, GlossaryMatch>()
   // Separate normal words (need leading boundary) vs hyphen/punctuation-leading suffixes like "-tan"
   const partsRe = uniqueTerms.map((t) => {
+    byTr.set(t.tr, t)
     const esc = t.tr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     const startsAlphaNum = /^[\p{L}\p{N}]/u.test(t.tr)
     return startsAlphaNum ? `(?<![\\p{L}\\p{N}_])${esc}(?![\\p{L}\\p{N}_])` : `${esc}(?![\\p{L}\\p{N}_])`
   })
-  const regex = new RegExp(`(${partsRe.join('|')})`, 'gu')
-  const pieces = text.split(regex)
+  return {
+    regex: new RegExp(`(${partsRe.join('|')})`, 'gu'),
+    byTr,
+  }
+}
+
+function highlightGlossaryInLeaf(
+  text: string,
+  compiled: CompiledGlossary,
+  onClickTerm: (m: GlossaryMatch) => void,
+  keyPrefix: string
+): React.ReactNode {
+  if (!text || !compiled.regex) return text
+  const pieces = text.split(compiled.regex)
   return pieces.map((part, idx) => {
-    const matched = uniqueTerms.find((t) => t.tr === part)
+    const matched = compiled.byTr.get(part)
     if (matched) {
       return (
         <span
@@ -87,14 +108,10 @@ function highlightGlossaryInLeaf(
 
 function renderFormattedText(
   text: string,
-  matches: GlossaryMatch[],
+  compiled: CompiledGlossary,
   onClickTerm: (m: GlossaryMatch) => void
 ): React.ReactNode {
   if (!text) return <span style={{ color: 'var(--text-muted)' }}>(Çevrilmemiş paragraf — düzenlemek için tıklayın)</span>
-
-  const uniqueTerms = Array.from(
-    new Map(matches.filter((m) => m.tr && m.tr.length >= 2).map((m) => [m.tr, m])).values()
-  ).sort((a, b) => b.tr.length - a.tr.length)
 
   // Parse Markdown FIRST, then highlight glossary inside leaf text nodes so *Emilia-tan* never breaks
   const tokens = text.split(/(\*\*\*.*?\*\*\*|\*\*.*?\*\*|__.*?__|\*.*?\*)/g)
@@ -102,22 +119,362 @@ function renderFormattedText(
     if (tok.startsWith('***') && tok.endsWith('***') && tok.length > 6) {
       return (
         <strong key={i}>
-          <em>{highlightGlossaryInLeaf(tok.slice(3, -3), uniqueTerms, onClickTerm, `bi-${i}`)}</em>
+          <em>{highlightGlossaryInLeaf(tok.slice(3, -3), compiled, onClickTerm, `bi-${i}`)}</em>
         </strong>
       )
     }
     if (tok.startsWith('**') && tok.endsWith('**') && tok.length > 4) {
-      return <strong key={i}>{highlightGlossaryInLeaf(tok.slice(2, -2), uniqueTerms, onClickTerm, `b-${i}`)}</strong>
+      return <strong key={i}>{highlightGlossaryInLeaf(tok.slice(2, -2), compiled, onClickTerm, `b-${i}`)}</strong>
     }
     if (tok.startsWith('__') && tok.endsWith('__') && tok.length > 4) {
-      return <u key={i}>{highlightGlossaryInLeaf(tok.slice(2, -2), uniqueTerms, onClickTerm, `u-${i}`)}</u>
+      return <u key={i}>{highlightGlossaryInLeaf(tok.slice(2, -2), compiled, onClickTerm, `u-${i}`)}</u>
     }
     if (tok.startsWith('*') && tok.endsWith('*') && tok.length > 2) {
-      return <em key={i}>{highlightGlossaryInLeaf(tok.slice(1, -1), uniqueTerms, onClickTerm, `i-${i}`)}</em>
+      return <em key={i}>{highlightGlossaryInLeaf(tok.slice(1, -1), compiled, onClickTerm, `i-${i}`)}</em>
     }
-    return <React.Fragment key={i}>{highlightGlossaryInLeaf(tok, uniqueTerms, onClickTerm, `t-${i}`)}</React.Fragment>
+    return <React.Fragment key={i}>{highlightGlossaryInLeaf(tok, compiled, onClickTerm, `t-${i}`)}</React.Fragment>
   })
 }
+
+interface BlockRowProps {
+  blk: ChapterBlock
+  isLast: boolean
+  showJp: boolean
+  isEditing: boolean
+  isInsertMenuOpen: boolean
+  onStartEdit: (blockId: number) => void
+  onCancelEdit: () => void
+  onSaveBlock: (blk: ChapterBlock, text: string) => Promise<void>
+  onSpeakerAction: (blk: ChapterBlock, action: 'approve' | 'change' | 'reject', speakerName?: string) => Promise<void>
+  onOpenSpeakerPopover: (blk: ChapterBlock, initialInput: string) => void
+  onDeleteBlock: (blockId: number) => Promise<void>
+  onToggleInsertMenu: (blockId: number) => void
+  onOpenInsertImage: (blockId: number) => void
+  onInsertSceneBreak: (blockId: number) => Promise<void>
+  onOpenInsertNote: (blockId: number) => void
+  onClickTerm: (m: GlossaryMatch) => void
+}
+
+const BlockRow = React.memo(function BlockRow({
+  blk,
+  isLast,
+  showJp,
+  isEditing,
+  isInsertMenuOpen,
+  onStartEdit,
+  onCancelEdit,
+  onSaveBlock,
+  onSpeakerAction,
+  onOpenSpeakerPopover,
+  onDeleteBlock,
+  onToggleInsertMenu,
+  onOpenInsertImage,
+  onInsertSceneBreak,
+  onOpenInsertNote,
+  onClickTerm,
+}: BlockRowProps) {
+  const [draftText, setDraftText] = useState(blk.translated_tr)
+
+  useEffect(() => {
+    if (isEditing) {
+      setDraftText(blk.translated_tr)
+    }
+  }, [isEditing, blk.version, blk.translated_tr])
+
+  const compiledGlossary = useMemo(
+    () => compileGlossaryMatcher(blk.glossary_matches || []),
+    [blk.glossary_matches]
+  )
+
+  const formattedParagraph = useMemo(
+    () => renderFormattedText(blk.translated_tr, compiledGlossary, onClickTerm),
+    [blk.translated_tr, compiledGlossary, onClickTerm]
+  )
+
+  const hasPendingSpeaker = blk.is_dialogue && blk.speaker_status === 'pending' && blk.speaker_suggestion
+  const hasApprovedSpeaker = blk.speaker_status === 'approved' && Boolean(blk.speaker_name)
+
+  return (
+    <>
+      {/* LEFT OUTER MARGIN (GUTTER): Speaker controls outside reading alignment */}
+      <div className="hidden min-[960px]:flex items-start justify-end pt-1 pr-1 select-none min-w-0">
+        {blk.block_type === 'paragraph' && hasPendingSpeaker && blk.speaker_suggestion && (
+          <div className="flex items-center gap-0.5 text-xs max-w-full">
+            <button
+              onClick={() => onSpeakerAction(blk, 'approve')}
+              title="Onayla"
+              className="p-1 shrink-0 rounded hover:bg-white/10 cursor-pointer"
+              style={{ color: 'var(--success)' }}
+            >
+              <Check size={14} strokeWidth={2.5} />
+            </button>
+            <button
+              onClick={() => onSpeakerAction(blk, 'reject')}
+              title="Reddet"
+              className="p-1 shrink-0 rounded hover:bg-white/10 cursor-pointer"
+              style={{ color: 'var(--danger)' }}
+            >
+              <X size={14} strokeWidth={2.5} />
+            </button>
+            <button
+              onClick={() => onOpenSpeakerPopover(blk, blk.speaker_suggestion?.speaker || '')}
+              title="Düzenle / Detay"
+              className="p-1 shrink-0 rounded hover:bg-white/10 cursor-pointer"
+              style={{ color: 'var(--text-sub)' }}
+            >
+              <Pencil size={13} />
+            </button>
+            <button
+              onClick={() => onOpenSpeakerPopover(blk, blk.speaker_suggestion?.speaker || '')}
+              title={`${blk.speaker_suggestion.speaker} (%${Math.round(blk.speaker_suggestion.confidence * 100)}) — ${blk.speaker_suggestion.reason || 'Detay için tıkla'}`}
+              className="text-xs font-semibold truncate max-w-[88px] cursor-pointer hover:underline"
+              style={{ color: 'var(--text)' }}
+            >
+              {blk.speaker_suggestion.speaker}
+            </button>
+          </div>
+        )}
+
+        {blk.block_type === 'paragraph' && !hasPendingSpeaker && (blk.is_dialogue || hasApprovedSpeaker) && (
+          <button
+            onClick={() => onOpenSpeakerPopover(blk, blk.speaker_name || '')}
+            title={hasApprovedSpeaker ? `Konuşmacı: ${blk.speaker_name} (Düzenle)` : 'Konuşmacı Ekle'}
+            className="opacity-25 hover:opacity-100 transition-opacity p-1 rounded cursor-pointer flex items-center gap-1 text-[11px]"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <Pencil size={12} />
+            {!hasApprovedSpeaker && <span>Konuşmacı</span>}
+          </button>
+        )}
+      </div>
+
+      {/* RIGHT READING COLUMN: Seamless, box-free reading sheet */}
+      <div
+        className={`group relative border-x px-6 md:px-12 ${
+          isLast ? 'rounded-b-xl border-b pb-10' : ''
+        }`}
+        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--divider)' }}
+      >
+        {/* Mobile compact speaker bar (only on small screens where gutter is hidden) */}
+        {blk.block_type === 'paragraph' && hasPendingSpeaker && blk.speaker_suggestion && (
+          <div className="min-[960px]:hidden flex items-center gap-1.5 mb-1 text-xs">
+            <button
+              onClick={() => onSpeakerAction(blk, 'approve')}
+              className="p-1 rounded"
+              style={{ color: 'var(--success)' }}
+            >
+              <Check size={14} />
+            </button>
+            <button
+              onClick={() => onSpeakerAction(blk, 'reject')}
+              className="p-1 rounded"
+              style={{ color: 'var(--danger)' }}
+            >
+              <X size={14} />
+            </button>
+            <button
+              onClick={() => onOpenSpeakerPopover(blk, blk.speaker_suggestion?.speaker || '')}
+              className="p-1 rounded"
+              style={{ color: 'var(--text-sub)' }}
+            >
+              <Pencil size={12} />
+            </button>
+            <button
+              onClick={() => onOpenSpeakerPopover(blk, blk.speaker_suggestion?.speaker || '')}
+              className="font-semibold text-xs"
+              style={{ color: 'var(--text)' }}
+            >
+              {blk.speaker_suggestion.speaker}
+            </button>
+          </div>
+        )}
+
+        {/* Block Content */}
+        {blk.block_type === 'scene_break' ? (
+          <div className="relative py-4 text-center">
+            <span className="tracking-widest text-sm" style={{ color: 'var(--text-muted)' }}>
+              △▼△▼△▼△
+            </span>
+            <button
+              onClick={() => onDeleteBlock(blk.id)}
+              title="Sahne ayırıcıyı sil"
+              className="opacity-0 group-hover:opacity-100 transition-opacity absolute right-0 top-1/2 -translate-y-1/2 p-1 rounded cursor-pointer"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <Trash2 size={13} />
+            </button>
+          </div>
+        ) : blk.block_type === 'image' ? (
+          <div className="relative py-4 flex flex-col items-center gap-1.5">
+            {(safeHttpUrl(blk.image_url) || blk.image_local_path) && (
+              <img
+                src={safeHttpUrl(blk.image_url) || `/api/uploads/${encodeURIComponent(blk.image_local_path)}`}
+                alt={blk.image_alt}
+                className="max-h-96 rounded-lg object-contain"
+              />
+            )}
+            {safeHttpUrl(blk.image_credit_url) && (
+              <a
+                href={safeHttpUrl(blk.image_credit_url)}
+                target="_blank"
+                rel="noreferrer"
+                className="text-xs underline"
+                style={{ color: 'var(--text-sub)' }}
+              >
+                {blk.image_credit_label || 'Görsel Sahibi'}
+              </a>
+            )}
+            <button
+              onClick={() => onDeleteBlock(blk.id)}
+              title="Görseli sil"
+              className="opacity-0 group-hover:opacity-100 transition-opacity absolute right-0 top-4 p-1 rounded cursor-pointer"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <Trash2 size={14} />
+            </button>
+          </div>
+        ) : blk.block_type === 'translator_note' ? (
+          <div className="relative py-2 flex items-start justify-between gap-2">
+            <p className="reader-prose italic text-sm" style={{ color: 'var(--secondary)' }}>
+              {blk.note_style === 'footer' ? `# ${blk.translated_tr}` : `(Ç.N: ${blk.translated_tr})`}
+            </p>
+            <button
+              onClick={() => onDeleteBlock(blk.id)}
+              title="Notu sil"
+              className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded cursor-pointer"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <Trash2 size={13} />
+            </button>
+          </div>
+        ) : (
+          /* Seamless Reading Paragraph */
+          <div className="py-1.5">
+            {showJp && blk.source_jp && (
+              <div className="text-xs mb-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                {blk.source_jp}
+              </div>
+            )}
+
+            {isEditing ? (
+              <div className="space-y-2 py-1">
+                <div className="flex gap-1 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setDraftText((t) => `${t} **kalın**`)}
+                    className="studio-btn studio-btn-ghost text-xs py-0.5 px-2 font-bold"
+                  >
+                    B
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDraftText((t) => `${t} *italik*`)}
+                    className="studio-btn studio-btn-ghost text-xs py-0.5 px-2 italic"
+                  >
+                    I
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDraftText((t) => `${t} __altı çizili__`)}
+                    className="studio-btn studio-btn-ghost text-xs py-0.5 px-2 underline"
+                  >
+                    U
+                  </button>
+                </div>
+                <textarea
+                  rows={3}
+                  className="studio-input reader-prose"
+                  value={draftText}
+                  onChange={(e) => setDraftText(e.target.value)}
+                  autoFocus
+                />
+                <div className="flex gap-2">
+                  <button onClick={() => onSaveBlock(blk, draftText)} className="studio-btn studio-btn-primary text-xs py-1">
+                    Kaydet
+                  </button>
+                  <button onClick={onCancelEdit} className="studio-btn studio-btn-ghost text-xs py-1">
+                    İptal
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <p onClick={() => onStartEdit(blk.id)} className="reader-prose cursor-text m-0">
+                {hasApprovedSpeaker && (
+                  <strong
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      onOpenSpeakerPopover(blk, blk.speaker_name)
+                    }}
+                    className="cursor-pointer hover:underline mr-1.5"
+                    title="Konuşmacıyı düzenle"
+                  >
+                    {blk.speaker_name}:
+                  </strong>
+                )}
+                {formattedParagraph}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* Ultra-minimal hover-only "+" insertion hairline between paragraphs */}
+        <div className="relative h-4 flex items-center justify-center">
+          <div
+            className={`w-full h-px transition-opacity ${
+              isInsertMenuOpen ? 'opacity-60' : 'opacity-0 group-hover:opacity-35'
+            }`}
+            style={{ backgroundColor: 'var(--outline)' }}
+          />
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              onToggleInsertMenu(blk.id)
+            }}
+            title="Blok Ekle (Görsel / Sahne Ayırıcı / Ç.N.)"
+            className={`absolute w-5 h-5 rounded-full flex items-center justify-center border cursor-pointer transition-opacity ${
+              isInsertMenuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-90'
+            }`}
+            style={{
+              backgroundColor: 'var(--surface-alt)',
+              borderColor: 'var(--outline)',
+              color: 'var(--text-sub)',
+            }}
+          >
+            <Plus size={12} />
+          </button>
+
+          {isInsertMenuOpen && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="absolute top-5 z-30 flex items-center gap-1 px-2 py-1 rounded-lg border shadow-lg text-xs"
+              style={{ backgroundColor: 'var(--surface-alt)', borderColor: 'var(--outline)' }}
+            >
+              <button
+                onClick={() => onOpenInsertImage(blk.id)}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded hover:bg-white/10 cursor-pointer"
+              >
+                <ImageIcon size={12} /> Görsel
+              </button>
+              <button
+                onClick={() => onInsertSceneBreak(blk.id)}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded hover:bg-white/10 cursor-pointer"
+              >
+                <Minus size={12} /> Sahne Ayırıcı
+              </button>
+              <button
+                onClick={() => onOpenInsertNote(blk.id)}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded hover:bg-white/10 cursor-pointer"
+              >
+                <MessageSquarePlus size={12} /> Ç.N.
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </>
+  )
+})
 
 export function EditorPage({ chapterId, onBack }: EditorPageProps) {
   const { user } = useAuth()
@@ -135,7 +492,6 @@ export function EditorPage({ chapterId, onBack }: EditorPageProps) {
 
   // Inline block editing
   const [editingBlockId, setEditingBlockId] = useState<number | null>(null)
-  const [draftText, setDraftText] = useState('')
   const [conflictState, setConflictState] = useState<{
     blockId: number
     localText: string
@@ -179,7 +535,7 @@ export function EditorPage({ chapterId, onBack }: EditorPageProps) {
   const [aiBusy, setAiBusy] = useState(false)
   const [translating, setTranslating] = useState(false)
 
-  const loadAll = async (silent = false) => {
+  const loadAll = useCallback(async (silent = false) => {
     if (!silent) {
       setLoading(true)
       setLoadError('')
@@ -200,7 +556,7 @@ export function EditorPage({ chapterId, onBack }: EditorPageProps) {
     } finally {
       if (!silent) setLoading(false)
     }
-  }
+  }, [chapterId])
 
   useEffect(() => {
     if (!translating) return
@@ -208,7 +564,7 @@ export function EditorPage({ chapterId, onBack }: EditorPageProps) {
       loadAll(true)
     }, 2500)
     return () => window.clearInterval(t)
-  }, [translating, chapterId])
+  }, [translating, loadAll])
 
   useEffect(() => {
     loadAll()
@@ -226,40 +582,81 @@ export function EditorPage({ chapterId, onBack }: EditorPageProps) {
       clearInterval(timer)
       api.releaseLock(chapterId).catch(() => {})
     }
-  }, [chapterId])
+  }, [chapterId, loadAll])
 
-  const saveBlockText = async (blk: ChapterBlock) => {
-    try {
-      const updated = await api.updateBlock(blk.id, { translated_tr: draftText, version: blk.version })
-      setBlocks((prev) => prev.map((b) => (b.id === blk.id ? updated : b)))
-      setEditingBlockId(null)
-      setConflictState(null)
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
-        const current = (err.detail as any)?.current as ChapterBlock | undefined
-        if (current) {
-          setConflictState({ blockId: blk.id, localText: draftText, serverBlock: current })
+  const handleStartEdit = useCallback((blockId: number) => {
+    setEditingBlockId(blockId)
+  }, [])
+
+  const handleCancelEdit = useCallback(() => {
+    setEditingBlockId(null)
+  }, [])
+
+  const saveBlockText = useCallback(
+    async (blk: ChapterBlock, text: string) => {
+      try {
+        const updated = await api.updateBlock(blk.id, { translated_tr: text, version: blk.version })
+        setBlocks((prev) => prev.map((b) => (b.id === blk.id ? updated : b)))
+        setEditingBlockId(null)
+        setConflictState(null)
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 409) {
+          const current = (err.detail as any)?.current as ChapterBlock | undefined
+          if (current) {
+            setConflictState({ blockId: blk.id, localText: text, serverBlock: current })
+          } else {
+            setNotice('Çakışma: Bu paragraf başka biri tarafından değiştirildi.')
+            setEditingBlockId(null)
+            loadAll()
+          }
         } else {
-          setNotice('Çakışma: Bu paragraf başka biri tarafından değiştirildi.')
-          setEditingBlockId(null)
-          loadAll()
+          setNotice((err as Error)?.message || 'Kaydedilemedi.')
         }
-      } else {
-        setNotice((err as Error)?.message || 'Kaydedilemedi.')
       }
-    }
-  }
+    },
+    [loadAll]
+  )
 
-  const handleSpeakerAction = async (
-    blk: ChapterBlock,
-    action: 'approve' | 'change' | 'reject',
-    speakerName?: string
-  ) => {
-    const updated = await api.speakerAction(blk.id, { action, speaker_name: speakerName })
-    setBlocks((prev) => prev.map((b) => (b.id === blk.id ? updated : b)))
-    setSpeakerPopoverBlock(null)
-    setSpeakerInput('')
-  }
+  const handleSpeakerAction = useCallback(
+    async (blk: ChapterBlock, action: 'approve' | 'change' | 'reject', speakerName?: string) => {
+      const updated = await api.speakerAction(blk.id, { action, speaker_name: speakerName })
+      setBlocks((prev) => prev.map((b) => (b.id === blk.id ? updated : b)))
+      setSpeakerPopoverBlock(null)
+      setSpeakerInput('')
+    },
+    []
+  )
+
+  const handleOpenSpeakerPopover = useCallback((blk: ChapterBlock, initialInput: string) => {
+    setSpeakerPopoverBlock(blk)
+    setSpeakerInput(initialInput)
+  }, [])
+
+  const handleDeleteBlock = useCallback(
+    async (blockId: number) => {
+      await api.deleteBlock(blockId)
+      loadAll(true)
+    },
+    [loadAll]
+  )
+
+  const handleToggleInsertMenu = useCallback((blockId: number) => {
+    setOpenInsertMenuAfter((prev) => (prev === blockId ? null : blockId))
+  }, [])
+
+  const handleOpenInsertImage = useCallback((blockId: number) => {
+    setOpenInsertMenuAfter(null)
+    setInsertImageAfter(blockId)
+  }, [])
+
+  const handleOpenInsertNote = useCallback((blockId: number) => {
+    setOpenInsertMenuAfter(null)
+    setInsertNoteAfter(blockId)
+  }, [])
+
+  const handleClickTerm = useCallback((m: GlossaryMatch) => {
+    setActiveTerm({ match: m, newTr: m.tr })
+  }, [])
 
   const handleSuggestSpeakers = async () => {
     setAiBusy(true)
@@ -275,14 +672,17 @@ export function EditorPage({ chapterId, onBack }: EditorPageProps) {
     }
   }
 
-  const handleInsertSceneBreak = async (afterId: number | 'top') => {
-    setOpenInsertMenuAfter(null)
-    await api.insertBlock(chapterId, {
-      after_block_id: afterId === 'top' ? null : afterId,
-      block_type: 'scene_break',
-    })
-    loadAll(true)
-  }
+  const handleInsertSceneBreak = useCallback(
+    async (afterId: number | 'top') => {
+      setOpenInsertMenuAfter(null)
+      await api.insertBlock(chapterId, {
+        after_block_id: afterId === 'top' ? null : afterId,
+        block_type: 'scene_break',
+      })
+      loadAll(true)
+    },
+    [chapterId, loadAll]
+  )
 
   const closeImageModal = () => {
     setInsertImageAfter(null)
@@ -633,331 +1033,27 @@ export function EditorPage({ chapterId, onBack }: EditorPageProps) {
           </div>
 
           {/* Continuous Flow of Blocks */}
-          {blocks.map((blk, idx) => {
-            const isLast = idx === blocks.length - 1
-            const hasPendingSpeaker = blk.is_dialogue && blk.speaker_status === 'pending' && blk.speaker_suggestion
-            const hasApprovedSpeaker = blk.speaker_status === 'approved' && Boolean(blk.speaker_name)
-
-            return (
-              <React.Fragment key={blk.id}>
-                {/* LEFT OUTER MARGIN (GUTTER): Speaker controls outside reading alignment */}
-                <div className="hidden min-[960px]:flex items-start justify-end pt-1 pr-1 select-none min-w-0">
-                  {blk.block_type === 'paragraph' && hasPendingSpeaker && blk.speaker_suggestion && (
-                    <div className="flex items-center gap-0.5 text-xs max-w-full">
-                      <button
-                        onClick={() => handleSpeakerAction(blk, 'approve')}
-                        title="Onayla"
-                        className="p-1 shrink-0 rounded hover:bg-white/10 cursor-pointer"
-                        style={{ color: 'var(--success)' }}
-                      >
-                        <Check size={14} strokeWidth={2.5} />
-                      </button>
-                      <button
-                        onClick={() => handleSpeakerAction(blk, 'reject')}
-                        title="Reddet"
-                        className="p-1 shrink-0 rounded hover:bg-white/10 cursor-pointer"
-                        style={{ color: 'var(--danger)' }}
-                      >
-                        <X size={14} strokeWidth={2.5} />
-                      </button>
-                      <button
-                        onClick={() => {
-                          setSpeakerPopoverBlock(blk)
-                          setSpeakerInput(blk.speaker_suggestion?.speaker || '')
-                        }}
-                        title="Düzenle / Detay"
-                        className="p-1 shrink-0 rounded hover:bg-white/10 cursor-pointer"
-                        style={{ color: 'var(--text-sub)' }}
-                      >
-                        <Pencil size={13} />
-                      </button>
-                      <button
-                        onClick={() => {
-                          setSpeakerPopoverBlock(blk)
-                          setSpeakerInput(blk.speaker_suggestion?.speaker || '')
-                        }}
-                        title={`${blk.speaker_suggestion.speaker} (%${Math.round(blk.speaker_suggestion.confidence * 100)}) — ${blk.speaker_suggestion.reason || 'Detay için tıkla'}`}
-                        className="text-xs font-semibold truncate max-w-[88px] cursor-pointer hover:underline"
-                        style={{ color: 'var(--text)' }}
-                      >
-                        {blk.speaker_suggestion.speaker}
-                      </button>
-                    </div>
-                  )}
-
-                  {blk.block_type === 'paragraph' && !hasPendingSpeaker && (blk.is_dialogue || hasApprovedSpeaker) && (
-                    <button
-                      onClick={() => {
-                        setSpeakerPopoverBlock(blk)
-                        setSpeakerInput(blk.speaker_name || '')
-                      }}
-                      title={hasApprovedSpeaker ? `Konuşmacı: ${blk.speaker_name} (Düzenle)` : 'Konuşmacı Ekle'}
-                      className="opacity-25 hover:opacity-100 transition-opacity p-1 rounded cursor-pointer flex items-center gap-1 text-[11px]"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      <Pencil size={12} />
-                      {!hasApprovedSpeaker && <span>Konuşmacı</span>}
-                    </button>
-                  )}
-                </div>
-
-                {/* RIGHT READING COLUMN: Seamless, box-free reading sheet */}
-                <div
-                  className={`group relative border-x px-6 md:px-12 ${
-                    isLast ? 'rounded-b-xl border-b pb-10' : ''
-                  }`}
-                  style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--divider)' }}
-                >
-                  {/* Mobile compact speaker bar (only on small screens where gutter is hidden) */}
-                  {blk.block_type === 'paragraph' && hasPendingSpeaker && blk.speaker_suggestion && (
-                    <div className="min-[960px]:hidden flex items-center gap-1.5 mb-1 text-xs">
-                      <button
-                        onClick={() => handleSpeakerAction(blk, 'approve')}
-                        className="p-1 rounded"
-                        style={{ color: 'var(--success)' }}
-                      >
-                        <Check size={14} />
-                      </button>
-                      <button
-                        onClick={() => handleSpeakerAction(blk, 'reject')}
-                        className="p-1 rounded"
-                        style={{ color: 'var(--danger)' }}
-                      >
-                        <X size={14} />
-                      </button>
-                      <button
-                        onClick={() => {
-                          setSpeakerPopoverBlock(blk)
-                          setSpeakerInput(blk.speaker_suggestion?.speaker || '')
-                        }}
-                        className="p-1 rounded"
-                        style={{ color: 'var(--text-sub)' }}
-                      >
-                        <Pencil size={12} />
-                      </button>
-                      <button
-                        onClick={() => {
-                          setSpeakerPopoverBlock(blk)
-                          setSpeakerInput(blk.speaker_suggestion?.speaker || '')
-                        }}
-                        className="font-semibold text-xs"
-                        style={{ color: 'var(--text)' }}
-                      >
-                        {blk.speaker_suggestion.speaker}
-                      </button>
-                    </div>
-                  )}
-
-                  {/* Block Content */}
-                  {blk.block_type === 'scene_break' ? (
-                    <div className="relative py-4 text-center">
-                      <span className="tracking-widest text-sm" style={{ color: 'var(--text-muted)' }}>
-                        △▼△▼△▼△
-                      </span>
-                      <button
-                        onClick={async () => {
-                          await api.deleteBlock(blk.id)
-                          loadAll(true)
-                        }}
-                        title="Sahne ayırıcıyı sil"
-                        className="opacity-0 group-hover:opacity-100 transition-opacity absolute right-0 top-1/2 -translate-y-1/2 p-1 rounded cursor-pointer"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
-                  ) : blk.block_type === 'image' ? (
-                    <div className="relative py-4 flex flex-col items-center gap-1.5">
-                      {(safeHttpUrl(blk.image_url) || blk.image_local_path) && (
-                        <img
-                          src={safeHttpUrl(blk.image_url) || `/api/uploads/${encodeURIComponent(blk.image_local_path)}`}
-                          alt={blk.image_alt}
-                          className="max-h-96 rounded-lg object-contain"
-                        />
-                      )}
-                      {safeHttpUrl(blk.image_credit_url) && (
-                        <a
-                          href={safeHttpUrl(blk.image_credit_url)}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-xs underline"
-                          style={{ color: 'var(--text-sub)' }}
-                        >
-                          {blk.image_credit_label || 'Görsel Sahibi'}
-                        </a>
-                      )}
-                      <button
-                        onClick={async () => {
-                          await api.deleteBlock(blk.id)
-                          loadAll(true)
-                        }}
-                        title="Görseli sil"
-                        className="opacity-0 group-hover:opacity-100 transition-opacity absolute right-0 top-4 p-1 rounded cursor-pointer"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  ) : blk.block_type === 'translator_note' ? (
-                    <div className="relative py-2 flex items-start justify-between gap-2">
-                      <p className="reader-prose italic text-sm" style={{ color: 'var(--secondary)' }}>
-                        {blk.note_style === 'footer' ? `# ${blk.translated_tr}` : `(Ç.N: ${blk.translated_tr})`}
-                      </p>
-                      <button
-                        onClick={async () => {
-                          await api.deleteBlock(blk.id)
-                          loadAll(true)
-                        }}
-                        title="Notu sil"
-                        className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded cursor-pointer"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
-                  ) : (
-                    /* Seamless Reading Paragraph */
-                    <div className="py-1.5">
-                      {showJp && blk.source_jp && (
-                        <div className="text-xs mb-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                          {blk.source_jp}
-                        </div>
-                      )}
-
-                      {editingBlockId === blk.id ? (
-                        <div className="space-y-2 py-1">
-                          <div className="flex gap-1 text-xs">
-                            <button
-                              type="button"
-                              onClick={() => setDraftText((t) => `${t} **kalın**`)}
-                              className="studio-btn studio-btn-ghost text-xs py-0.5 px-2 font-bold"
-                            >
-                              B
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setDraftText((t) => `${t} *italik*`)}
-                              className="studio-btn studio-btn-ghost text-xs py-0.5 px-2 italic"
-                            >
-                              I
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setDraftText((t) => `${t} __altı çizili__`)}
-                              className="studio-btn studio-btn-ghost text-xs py-0.5 px-2 underline"
-                            >
-                              U
-                            </button>
-                          </div>
-                          <textarea
-                            rows={3}
-                            className="studio-input reader-prose"
-                            value={draftText}
-                            onChange={(e) => setDraftText(e.target.value)}
-                            autoFocus
-                          />
-                          <div className="flex gap-2">
-                            <button onClick={() => saveBlockText(blk)} className="studio-btn studio-btn-primary text-xs py-1">
-                              Kaydet
-                            </button>
-                            <button onClick={() => setEditingBlockId(null)} className="studio-btn studio-btn-ghost text-xs py-1">
-                              İptal
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <p
-                          onClick={() => {
-                            setEditingBlockId(blk.id)
-                            setDraftText(blk.translated_tr)
-                          }}
-                          className="reader-prose cursor-text m-0"
-                        >
-                          {hasApprovedSpeaker && (
-                            <strong
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                setSpeakerPopoverBlock(blk)
-                                setSpeakerInput(blk.speaker_name)
-                              }}
-                              className="cursor-pointer hover:underline mr-1.5"
-                              title="Konuşmacıyı düzenle"
-                            >
-                              {blk.speaker_name}:
-                            </strong>
-                          )}
-                          {renderFormattedText(blk.translated_tr, blk.glossary_matches || [], (m) =>
-                            setActiveTerm({ match: m, newTr: m.tr })
-                          )}
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Ultra-minimal hover-only "+" insertion hairline between paragraphs */}
-                  <div className="relative h-4 flex items-center justify-center">
-                    <div
-                      className={`w-full h-px transition-opacity ${
-                        openInsertMenuAfter === blk.id ? 'opacity-60' : 'opacity-0 group-hover:opacity-35'
-                      }`}
-                      style={{ backgroundColor: 'var(--outline)' }}
-                    />
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setOpenInsertMenuAfter(openInsertMenuAfter === blk.id ? null : blk.id)
-                      }}
-                      title="Blok Ekle (Görsel / Sahne Ayırıcı / Ç.N.)"
-                      className={`absolute w-5 h-5 rounded-full flex items-center justify-center border cursor-pointer transition-opacity ${
-                        openInsertMenuAfter === blk.id ? 'opacity-100' : 'opacity-0 group-hover:opacity-90'
-                      }`}
-                      style={{
-                        backgroundColor: 'var(--surface-alt)',
-                        borderColor: 'var(--outline)',
-                        color: 'var(--text-sub)',
-                      }}
-                    >
-                      <Plus size={12} />
-                    </button>
-
-                    {openInsertMenuAfter === blk.id && (
-                      <div
-                        onClick={(e) => e.stopPropagation()}
-                        className="absolute top-5 z-30 flex items-center gap-1 px-2 py-1 rounded-lg border shadow-lg text-xs"
-                        style={{ backgroundColor: 'var(--surface-alt)', borderColor: 'var(--outline)' }}
-                      >
-                        <button
-                          onClick={() => {
-                            setOpenInsertMenuAfter(null)
-                            setInsertImageAfter(blk.id)
-                          }}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded hover:bg-white/10 cursor-pointer"
-                        >
-                          <ImageIcon size={12} /> Görsel
-                        </button>
-                        <button
-                          onClick={() => handleInsertSceneBreak(blk.id)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded hover:bg-white/10 cursor-pointer"
-                        >
-                          <Minus size={12} /> Sahne Ayırıcı
-                        </button>
-                        <button
-                          onClick={() => {
-                            setOpenInsertMenuAfter(null)
-                            setInsertNoteAfter(blk.id)
-                          }}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded hover:bg-white/10 cursor-pointer"
-                        >
-                          <MessageSquarePlus size={12} /> Ç.N.
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </React.Fragment>
-            )
-          })}
+          {blocks.map((blk, idx) => (
+            <BlockRow
+              key={blk.id}
+              blk={blk}
+              isLast={idx === blocks.length - 1}
+              showJp={showJp}
+              isEditing={editingBlockId === blk.id}
+              isInsertMenuOpen={openInsertMenuAfter === blk.id}
+              onStartEdit={handleStartEdit}
+              onCancelEdit={handleCancelEdit}
+              onSaveBlock={saveBlockText}
+              onSpeakerAction={handleSpeakerAction}
+              onOpenSpeakerPopover={handleOpenSpeakerPopover}
+              onDeleteBlock={handleDeleteBlock}
+              onToggleInsertMenu={handleToggleInsertMenu}
+              onOpenInsertImage={handleOpenInsertImage}
+              onInsertSceneBreak={handleInsertSceneBreak}
+              onOpenInsertNote={handleOpenInsertNote}
+              onClickTerm={handleClickTerm}
+            />
+          ))}
         </div>
       </div>
 
@@ -1053,7 +1149,6 @@ export function EditorPage({ chapterId, onBack }: EditorPageProps) {
               <button
                 onClick={() => {
                   setBlocks((prev) => prev.map((b) => (b.id === conflictState.blockId ? conflictState.serverBlock : b)))
-                  setDraftText(conflictState.serverBlock.translated_tr)
                   setConflictState(null)
                 }}
                 className="studio-btn studio-btn-soft text-xs"

@@ -13,6 +13,7 @@ from app.db import get_db
 from app.deps import get_current_user, require_roles, verify_csrf
 from app.models import BlockRevision, ChapterBlock, GlossaryTerm, User
 from app.schemas import GlossaryStatus
+from app.services.glossary_matcher import invalidate_glossary_cache
 
 router = APIRouter(prefix="/api/glossary", tags=["glossary"])
 
@@ -115,6 +116,7 @@ def create_glossary_term(
     db.add(term)
     db.commit()
     db.refresh(term)
+    invalidate_glossary_cache()
     return _serialize_term(term)
 
 
@@ -131,6 +133,7 @@ def verify_glossary_term(
     term.updated_by = user.id
     db.commit()
     db.refresh(term)
+    invalidate_glossary_cache()
     return _serialize_term(term)
 
 
@@ -208,6 +211,7 @@ def update_glossary_term(
 
     db.commit()
     db.refresh(term)
+    invalidate_glossary_cache()
     return {"term": _serialize_term(term), "updated_blocks": updated_blocks}
 
 
@@ -222,6 +226,7 @@ def delete_glossary_term(
         raise HTTPException(status_code=404, detail="Terim bulunamadı.")
     db.delete(term)
     db.commit()
+    invalidate_glossary_cache()
     return {"ok": True}
 
 
@@ -270,4 +275,5 @@ def import_glossary_json(
             )
             added += 1
     db.commit()
+    invalidate_glossary_cache()
     return {"added": added, "updated": updated}

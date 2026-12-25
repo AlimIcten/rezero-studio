@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.models import GlossaryTerm, ModelConfig
+from app.services.glossary_matcher import invalidate_glossary_cache
 
 JP_CHAR_RE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff]")
 
@@ -81,6 +82,8 @@ def seed_initial_data(db: Session, seeds_dir: Optional[Path] = None) -> dict[str
             models_inserted += 1
 
     db.commit()
+    if glossary_inserted > 0:
+        invalidate_glossary_cache()
     return {
         "glossary_inserted": glossary_inserted,
         "models_inserted": models_inserted,
